@@ -11,7 +11,7 @@ Docker Compose-compatible CLI for [Apple Containers](https://github.com/apple/co
 ## Requirements
 
 - macOS 26+ (Tahoe), Apple Silicon (arm64)
-- [Apple container CLI](https://github.com/apple/container) 1.0.0+, running (`container system start`)
+- [Apple container CLI](https://github.com/apple/container) 1.0.0+ (tested with 1.7.1), running (`container system start`)
 
 ## Install
 
@@ -38,7 +38,7 @@ apple-compose down
 | Flag | Description |
 |---|---|
 | `-f, --file` | Compose file(s), merge left-to-right (repeatable) |
-| `-p, --project-name` | Override project name |
+| `-p, --project-name` | Project name (default: `COMPOSE_PROJECT_NAME`, then `name:`, then folder name) |
 | `--profile` | Enable service profiles |
 | `--dry-run` | Print commands without running (`up`) |
 | `--wait` | Wait for `depends_on` conditions and health (`up`, default 30s) |
@@ -48,7 +48,7 @@ apple-compose down
 | `-d, --detach` | Accepted for script compatibility (`up`, always detached) |
 | `-v, --volumes` | Remove named volume data for this project (`down`) |
 
-`config` also supports `--services`, `--quiet`, and `--format json`.
+`config` also supports `--services`, `--quiet`, and `--format json`. `run` removes the container afterwards (`--rm`, default true) and does not publish the service's ports. `exec` takes `-i`/`-t`; `port` takes `--protocol`.
 
 Not implemented: `pause`, `unpause`, `events`, `wait`, `watch`, `scale`, `commit`, `push`.
 
@@ -66,21 +66,14 @@ Unsupported keys in a compose file trigger warnings on `up` and `config`.
 
 - **Pull-only** — no `build:` support; pre-build with `docker build` or `container build`
 - **No restart policy** — services won't auto-restart on crash
-- **Named volumes** persist at `~/.apple-compose/volumes/<project>/` after `down` (use `down -v` to remove)
+- **Named volumes** live at `~/.apple-compose/volumes/<project>/<volume>/` and survive `down`; remove them with `down -v`
 - **virtiofs** — `chown`/`chmod` on mounts fails; postgres named volumes auto-set `PGDATA=/tmp/pgdata`
-- **Service discovery** — peer IPs are injected into `/etc/hosts` (files kept under `~/.apple-compose/hosts/`); running peers are recreated when a new service joins the stack
+- **Service discovery** — each project gets a `<project>_default` network; peer service names (and `extra_hosts`) are written to `/etc/hosts` (files under `~/.apple-compose/hosts/`), and running peers are recreated when a new service joins. `ps` shows each project-network IP
+- **`service_completed_successfully`** waits for the dependency to stop but cannot check its exit code (the container CLI does not report it)
 - **No automatic `compose.override.yml`** — pass override files explicitly with `-f`
 - **Config drift** — compose field changes tracked via config-hash trigger recreation; use `--force-recreate` to override
 
-### Networking
-
-Creates a per-project network (`<project>_default`). Containers get peer service names via `/etc/hosts` (and `extra_hosts`). `ps` shows each container's project-network IP in the ADDRESS column.
-
-### Named volumes
-
-Host path: `~/.apple-compose/volumes/<project>/<volume>/`. Clean up with `apple-compose down -v` or `rm -rf ~/.apple-compose/volumes/<project>/`.
-
-### Registry auth
+## Registry auth
 
 ```sh
 apple-compose login registry.example.com

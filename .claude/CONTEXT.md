@@ -42,15 +42,15 @@ Not implemented (stub commands): pause, unpause, events, wait, watch, scale, com
 - `up` idempotent: skip running; recreate on config-hash or hosts-hash drift, or `--force-recreate`
 - DNS: inject peer IPs into `/etc/hosts`; `RefreshPeerHosts` recreates stale peers after each `up`
 - JSON (container 1.0.0+): `status.state`, `status.networks`, `configuration.publishedPorts`, `configuration.labels` (map)
-- Compose in `RunArgs`: env, env_file, entrypoint, user, workdir, caps, tmpfs, read_only, ulimits, init, shm_size, deploy.resources.limits, extra_hosts, platform, dns, dns_search, dns_opt
+- Compose in `RunArgs`: env (env_file is merged by compose-go; `up`/`run` pass values via a 0600 temp `--env-file`), entrypoint, user, workdir, caps, tmpfs, read_only, ulimits, init, shm_size, deploy.resources.limits, extra_hosts, platform, dns, dns_search, dns_opt
 - Registry: `pull --scheme` / `login --scheme` are `http` or `https` only (`auto` removed in container CLI 1.3.0; omit the flag to use the CLI default, https)
 - Stop: `stop_signal` / `stop_grace_period` → `container stop --signal` / `--time`
 - Always `loadProject()` in cmd/ — never `compose.Load()` directly
 - Commands needing only project name: `resolveProjectName()` + `resolveTargets()` not `loadProject()`
 - `RunArgs` expects `PrepareService()` first for DB volume workarounds
-- `exec`/`run`: `FParseErrWhitelist{UnknownFlags: true}` + `SetInterspersed(false)` for container flags
+- `exec`/`run`: `SetInterspersed(false)` so the command keeps its own flags
 - No auto `compose.override.yml` — pass override files with `-f`
-- Network create: suppress stderr, ignore already-exists
+- Network create: errors returned with CLI output; callers warn and continue
 
 ## Apple container CLI
 **Use:** `run`, `stop`, `start`, `delete`, `list`, `logs`, `exec`, `copy`, `kill`, `stats`, `image pull`, `network create/delete/list`, `registry login/logout`

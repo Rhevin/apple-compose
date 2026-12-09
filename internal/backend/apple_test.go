@@ -252,7 +252,12 @@ func TestRunArgs_InitAndEnvFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertArg(t, args, "--init")
-	assertContains(t, args, "--env-file", ".env.service")
+	// compose-go already merged env_file into Environment; Apple's parser must not re-read it.
+	for _, a := range args {
+		if a == "--env-file" {
+			t.Fatalf("unexpected --env-file in %v", args)
+		}
+	}
 }
 
 func TestRunArgs_ResourceLimits(t *testing.T) {

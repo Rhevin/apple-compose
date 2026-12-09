@@ -23,9 +23,6 @@ func serviceConfigHash(project string, svc types.ServiceConfig) string {
 	for _, kv := range sortedEnvPairs(svc.Environment) {
 		hashWrite(h, "env:"+kv)
 	}
-	for _, path := range sortedEnvFilePaths(svc.EnvFiles) {
-		hashWrite(h, "envfile:"+path)
-	}
 	if svc.Entrypoint != nil {
 		if len(svc.Entrypoint) <= 1 {
 			hashWrite(h, "entrypoint:"+strings.Join(svc.Entrypoint, " "))
@@ -94,17 +91,6 @@ func serviceConfigHash(project string, svc types.ServiceConfig) string {
 func hashWrite(h interface{ Write([]byte) (int, error) }, s string) {
 	_, _ = h.Write([]byte(s))
 	_, _ = h.Write([]byte{0})
-}
-
-func sortedEnvFilePaths(files []types.EnvFile) []string {
-	paths := make([]string, 0, len(files))
-	for _, f := range files {
-		if f.Path != "" {
-			paths = append(paths, f.Path)
-		}
-	}
-	sort.Strings(paths)
-	return paths
 }
 
 func sortedStrings(in []string) []string {

@@ -171,12 +171,6 @@ func RunArgs(project string, svc types.ServiceConfig) ([]string, error) {
 		args = append(args, "--env", fmt.Sprintf("%s=%s", k, val))
 	}
 
-	for _, ef := range svc.EnvFiles {
-		if ef.Path != "" {
-			args = append(args, "--env-file", ef.Path)
-		}
-	}
-
 	var entryArgs []string
 	if svc.Entrypoint != nil {
 		if len(svc.Entrypoint) == 0 {

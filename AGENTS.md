@@ -34,7 +34,7 @@ cmd/ → internal/compose (Load, TopologicalOrder) → internal/backend → cont
 ## Adding a command
 1. Create `cmd/<name>.go`
 2. Needs compose → `loadProject()` · Only project name → `resolveProjectName()`
-3. Pass-through flags → `FParseErrWhitelist{UnknownFlags: true}`
+3. Command with its own flags (exec/run) → `SetInterspersed(false)`
 4. Register in `cmd/root.go` `init()`
 5. Add tests
 
@@ -45,10 +45,10 @@ cmd/ → internal/compose (Load, TopologicalOrder) → internal/backend → cont
 - `up` idempotent: skip running; recreate on config-hash or hosts-hash drift, or `--force-recreate`
 - DNS: inject peer IPs into `/etc/hosts`; `RefreshPeerHosts` recreates stale peers after each `up`
 - JSON (container 1.0.0+): `status.state`, `status.networks`, `configuration.publishedPorts`
-- Compose mapped in `RunArgs`: env, env_file, entrypoint, user, workdir, caps, tmpfs, read_only, ulimits, init, shm_size, deploy.resources.limits, platform, dns, dns_search, dns_opt
+- Compose mapped in `RunArgs`: env (env_file is merged by compose-go; `up`/`run` pass values via a 0600 temp `--env-file`), entrypoint, user, workdir, caps, tmpfs, read_only, ulimits, init, shm_size, deploy.resources.limits, platform, dns, dns_search, dns_opt
 - Registry `--scheme`: `http` or `https` only (container CLI 1.3.0 removed `auto`; default is https)
 - Stop: `stop_signal` / `stop_grace_period` → `container stop --signal` / `--time`
-- Network create: suppress stderr, ignore already-exists
+- Network create: errors returned with CLI output; callers warn and continue
 
 ## Apple container CLI
 **Use:** `run`, `stop`, `start`, `delete`, `list`, `logs`, `exec`, `copy`, `kill`, `stats`, `image pull`, `network create/delete/list`, `registry login/logout`

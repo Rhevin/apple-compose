@@ -40,14 +40,14 @@ func WaitForDependency(project string, dep types.ServiceConfig, condition string
 
 	switch condition {
 	case "", types.ServiceConditionStarted:
-		return waitRunning(name, dep.Name, timeout)
+		return waitStarted(name, dep.Name, timeout)
 	case types.ServiceConditionHealthy:
 		if dep.HealthCheck == nil || dep.HealthCheck.Disable || len(dep.HealthCheck.Test) == 0 {
 			fmt.Fprintf(os.Stderr,
 				"  WARNING: service %q has depends_on condition service_healthy but no healthcheck; waiting for running state\n",
 				dep.Name,
 			)
-			return waitRunning(name, dep.Name, timeout)
+			return waitStarted(name, dep.Name, timeout)
 		}
 		return waitHealthcheck(name, dep.Name, dep.HealthCheck, timeout)
 	case types.ServiceConditionCompletedSuccessfully:
@@ -62,15 +62,18 @@ func WaitForDependency(project string, dep types.ServiceConfig, condition string
 			"  WARNING: unknown depends_on condition %q for %q; treating as service_started\n",
 			condition, dep.Name,
 		)
-		return waitRunning(name, dep.Name, timeout)
+		return waitStarted(name, dep.Name, timeout)
 	}
 }
 
-func waitRunning(name, service string, timeout time.Duration) error {
+// waitStarted waits until the container has started. A stopped container counts:
+// it ran and exited (a one-shot such as a migration), which satisfies
+// service_started in docker compose too.
+func waitStarted(name, service string, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
 		status, err := containerStatus(name)
-		if err == nil && status.State == "running" {
+		if err == nil && startedState(status.State) {
 			return nil
 		}
 		time.Sleep(500 * time.Millisecond)
@@ -150,4 +153,8 @@ func healthcheckStartPeriod(hc *types.HealthCheckConfig) time.Duration {
 		return time.Duration(*hc.StartPeriod)
 	}
 	return 0
+}
+
+func startedState(state string) bool {
+	return state == "running" || state == "stopped"
 }

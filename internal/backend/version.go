@@ -1,7 +1,6 @@
 package backend
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -14,11 +13,10 @@ import (
 var versionCheckOnce sync.Once
 
 // WarnContainerCLIVersion checks the installed container CLI once per process and
-// prints warnings for unsupported versions or unexpected JSON output shapes.
+// prints a warning for versions older than 1.0.0.
 func WarnContainerCLIVersion() {
 	versionCheckOnce.Do(func() {
 		warnContainerVersion()
-		warnContainerJSONShape()
 	})
 }
 
@@ -39,7 +37,7 @@ func warnContainerVersion() {
 	}
 	if major < 1 {
 		fmt.Fprintf(os.Stderr,
-			"WARNING: %q reports %q — apple-compose expects container CLI 1.0.0+ for JSON status output\n",
+			"WARNING: %q reports %q — apple-compose expects container CLI 1.0.0+\n",
 			bin, text,
 		)
 	}
@@ -56,31 +54,4 @@ func parseContainerVersion(text string) (major, minor, patch int, ok bool) {
 	minor, _ = strconv.Atoi(m[2])
 	patch, _ = strconv.Atoi(m[3])
 	return major, minor, patch, true
-}
-
-func warnContainerJSONShape() {
-	out, err := exec.Command(bin, "list", "--all", "--format", "json").Output()
-	if err != nil {
-		return // runtime may not be started yet
-	}
-	out = []byte(strings.TrimSpace(string(out)))
-	if len(out) == 0 || out[0] != '[' {
-		return
-	}
-	var raw []json.RawMessage
-	if err := json.Unmarshal(out, &raw); err != nil || len(raw) == 0 {
-		return
-	}
-	var probe struct {
-		Status json.RawMessage `json:"status"`
-	}
-	if err := json.Unmarshal(raw[0], &probe); err != nil || len(probe.Status) == 0 {
-		return
-	}
-	if probe.Status[0] == '"' {
-		fmt.Fprintf(os.Stderr,
-			"WARNING: %q list JSON uses legacy string status — upgrade to container CLI 1.0.0+ for reliable parsing\n",
-			bin,
-		)
-	}
 }

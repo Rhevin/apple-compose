@@ -386,16 +386,6 @@ func TestNetworkName(t *testing.T) {
 	}
 }
 
-func TestContainerStatusField_UnmarshalString(t *testing.T) {
-	var s containerStatusField
-	if err := json.Unmarshal([]byte(`"running"`), &s); err != nil {
-		t.Fatal(err)
-	}
-	if s.State != "running" {
-		t.Errorf("expected running, got %q", s.State)
-	}
-}
-
 func TestContainerStatusField_UnmarshalObject(t *testing.T) {
 	var s containerStatusField
 	if err := json.Unmarshal([]byte(`{"state":"stopped","networks":[]}`), &s); err != nil {
@@ -435,20 +425,6 @@ func TestAppleContainer_UnmarshalV1(t *testing.T) {
 	}
 }
 
-func TestAppleContainer_UnmarshalPreV1(t *testing.T) {
-	raw := `[{"status":"running","configuration":{"id":"myapp-web","image":{"reference":"nginx:alpine"},"labels":{"com.apple-compose.project":"myapp","com.apple-compose.service":"web"}}}]`
-	var containers []appleContainer
-	if err := json.Unmarshal([]byte(raw), &containers); err != nil {
-		t.Fatal(err)
-	}
-	if containers[0].Status.State != "running" {
-		t.Errorf("status: got %q", containers[0].Status.State)
-	}
-}
-
-// TestAppleContainer_UnmarshalContainerCLI141JSON verifies parsing of real
-// container list --format json output from container CLI 1.4.1+, which no longer
-// escapes forward slashes in paths and registry references (apple/container#2205).
 func TestAppleContainer_UnmarshalContainerCLI141JSON(t *testing.T) {
 	raw := `[{
 		"id": "testdata-redis",

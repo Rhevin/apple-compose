@@ -22,29 +22,10 @@ const (
 	LabelService = "com.apple-compose.service"
 )
 
-// containerStatusField handles container 1.0.0+ status objects and pre-1.0 strings.
+// containerStatusField is the status object of `container list --format json`.
 type containerStatusField struct {
-	State    string
-	Networks []containerNetworkStatus
-}
-
-func (s *containerStatusField) UnmarshalJSON(b []byte) error {
-	if len(b) == 0 || string(b) == "null" {
-		return nil
-	}
-	if b[0] == '"' {
-		return json.Unmarshal(b, &s.State)
-	}
-	var obj struct {
-		State    string                   `json:"state"`
-		Networks []containerNetworkStatus `json:"networks"`
-	}
-	if err := json.Unmarshal(b, &obj); err != nil {
-		return err
-	}
-	s.State = obj.State
-	s.Networks = obj.Networks
-	return nil
+	State    string                   `json:"state"`
+	Networks []containerNetworkStatus `json:"networks"`
 }
 
 type publishedPort struct {

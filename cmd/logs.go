@@ -3,7 +3,10 @@ package cmd
 import (
 	"bufio"
 	"fmt"
+	"io"
+	"os"
 	"os/exec"
+	"strings"
 	"sync"
 
 	"github.com/rhevin/apple-compose/internal/backend"
@@ -62,11 +65,26 @@ func streamLogs(containerName, prefix string, follow bool) {
 		return
 	}
 
-	scanner := bufio.NewScanner(stdout)
-	for scanner.Scan() {
-		fmt.Printf("[%s] %s\n", prefix, scanner.Text())
-	}
+	prefixLines(stdout, os.Stdout, prefix)
 	_ = c.Wait()
+}
+
+// prefixLines copies r to w with "[prefix] " before each line. Unlike
+// bufio.Scanner it has no line-length limit, so a huge log line cannot stall
+// the reader (and with --follow, block the container's output forever).
+func prefixLines(r io.Reader, w io.Writer, prefix string) {
+	br := bufio.NewReader(r)
+	for {
+		line, err := br.ReadString('\n')
+		if line != "" {
+			if _, werr := fmt.Fprintf(w, "[%s] %s\n", prefix, strings.TrimSuffix(line, "\n")); werr != nil {
+				return
+			}
+		}
+		if err != nil {
+			return
+		}
+	}
 }
 
 func init() {

@@ -162,35 +162,10 @@ func TestConfigChanged_HashLabel(t *testing.T) {
 	}
 }
 
-func TestConfigChanged_LegacyImage(t *testing.T) {
+func TestConfigChanged_NoHashLabel(t *testing.T) {
 	svc := types.ServiceConfig{Name: "web", Image: "nginx:alpine"}
-	c := appleContainer{}
-	c.Configuration.Image.Reference = "nginx:latest"
-	if !configChanged("myapp", c, svc) {
-		t.Fatal("expected drift when image differs")
-	}
-}
-
-func TestConfigChanged_LegacyImageDigest(t *testing.T) {
-	svc := types.ServiceConfig{Name: "web", Image: "nginx:alpine"}
-	c := appleContainer{}
-	c.Configuration.Image.Reference = "nginx:alpine@sha256:abc"
-	if configChanged("myapp", c, svc) {
-		t.Fatal("digest suffix should match desired tag")
-	}
-}
-
-func TestConfigChanged_LegacyPorts(t *testing.T) {
-	svc := types.ServiceConfig{
-		Name:  "web",
-		Image: "nginx:alpine",
-		Ports: []types.ServicePortConfig{{Published: "8080", Target: 80}},
-	}
-	c := appleContainer{}
-	c.Configuration.Image.Reference = "nginx:alpine"
-	c.Configuration.PublishedPorts = []publishedPort{{HostPort: 9090, ContainerPort: 80}}
-	if !configChanged("myapp", c, svc) {
-		t.Fatal("expected drift when ports differ")
+	if !configChanged("myapp", appleContainer{}, svc) {
+		t.Fatal("expected drift for a container without a config-hash label")
 	}
 }
 

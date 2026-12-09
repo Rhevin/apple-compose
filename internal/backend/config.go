@@ -199,49 +199,8 @@ func composePortKeys(ports []types.ServicePortConfig) []string {
 	return keys
 }
 
-func containerPortKeys(ports []publishedPort) []string {
-	keys := make([]string, 0, len(ports))
-	for _, p := range ports {
-		host := p.HostPort
-		if host == 0 {
-			continue
-		}
-		keys = append(keys, fmt.Sprintf("%d:%d", host, p.ContainerPort))
-	}
-	sort.Strings(keys)
-	return keys
-}
-
 // configChanged reports whether an existing container no longer matches the compose service.
+// Containers without a hash label predate drift detection and are recreated once.
 func configChanged(project string, c appleContainer, svc types.ServiceConfig) bool {
-	if hash := c.Configuration.Labels[LabelConfigHash]; hash != "" {
-		return hash != serviceConfigHash(project, svc)
-	}
-	// Legacy containers created before config-hash labels: compare image and ports.
-	if !imageMatches(c.Configuration.Image.Reference, svc.Image) {
-		return true
-	}
-	return !portSetsEqual(composePortKeys(svc.Ports), containerPortKeys(c.Configuration.PublishedPorts))
-}
-
-func imageMatches(running, desired string) bool {
-	if running == desired {
-		return true
-	}
-	if strings.HasPrefix(running, desired+"@") {
-		return true
-	}
-	return false
-}
-
-func portSetsEqual(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
+	return c.Configuration.Labels[LabelConfigHash] != serviceConfigHash(project, svc)
 }

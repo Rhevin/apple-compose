@@ -21,7 +21,7 @@ cmd/ → internal/compose (Load, TopologicalOrder) → internal/backend → cont
 - `internal/backend/hosts.go` — peer `/etc/hosts` injection, hosts-hash, `RefreshPeerHosts`
 - `internal/backend/volumes.go` — postgres/mysql virtiofs workarounds (`PrepareService`)
 - `internal/backend/unsupported.go` — warn on unsupported compose keys
-- `internal/backend/version.go` — warn if container CLI < 1.0.0 or legacy JSON
+- `internal/backend/version.go` — warn if container CLI < 1.0.0
 
 ## Naming
 - Container: `{project}-{service}` e.g. `apple-compose-web` (project: `-p` > `COMPOSE_PROJECT_NAME` > `name:` > folder name)

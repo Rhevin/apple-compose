@@ -20,7 +20,7 @@ cmd/ → internal/compose (Load, TopologicalOrder) → internal/backend → cont
 | `internal/backend/hosts.go` | Peer `/etc/hosts` injection, hosts-hash drift, `RefreshPeerHosts` |
 | `internal/backend/volumes.go` | Postgres/mysql virtiofs workarounds (`PrepareService`) |
 | `internal/backend/unsupported.go` | Warn on unsupported compose keys |
-| `internal/backend/version.go` | Warn if container CLI < 1.0.0 or legacy JSON |
+| `internal/backend/version.go` | Warn if container CLI < 1.0.0 |
 
 ## Conventions
 - Container: `{project}-{service}` · Network: `{project}_default`

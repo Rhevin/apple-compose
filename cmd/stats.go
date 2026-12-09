@@ -14,7 +14,10 @@ var statsCmd = &cobra.Command{
 	Use:   "stats [service...]",
 	Short: "Display resource usage statistics for service containers",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		proj := resolveProjectName()
+		proj, err := resolveProjectName()
+		if err != nil {
+			return err
+		}
 		targets := resolveTargets(proj, args)
 
 		cArgs := []string{"stats"}

@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 
@@ -9,24 +8,17 @@ import (
 	"github.com/spf13/cobra"
 )
 
+var (
+	execTTY         bool
+	execInteractive bool
+)
+
 var execCmd = &cobra.Command{
-	Use:                "exec <service> <command> [args...]",
-	Short:              "Execute a command in a running container",
-	Args:               cobra.MinimumNArgs(2),
-	FParseErrWhitelist: cobra.FParseErrWhitelist{UnknownFlags: true},
+	Use:   "exec [flags] <service> <command> [args...]",
+	Short: "Execute a command in a running container",
+	Args:  cobra.MinimumNArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		if len(args) < 2 {
-			return fmt.Errorf("usage: exec <service> <command> [args...]")
-		}
-
-		proj := resolveProjectName()
-		svcName := args[0]
-		containerName := backend.ContainerName(proj, svcName)
-
-		execArgs := []string{"exec", containerName}
-		execArgs = append(execArgs, args[1:]...)
-
-		c := exec.Command("container", execArgs...)
+		c := exec.Command("container", execArgs(resolveProjectName(), args)...)
 		c.Stdin = os.Stdin
 		c.Stdout = os.Stdout
 		c.Stderr = os.Stderr
@@ -34,7 +26,21 @@ var execCmd = &cobra.Command{
 	},
 }
 
+func execArgs(proj string, args []string) []string {
+	out := []string{"exec"}
+	if execTTY {
+		out = append(out, "--tty")
+	}
+	if execInteractive {
+		out = append(out, "--interactive")
+	}
+	out = append(out, backend.ContainerName(proj, args[0]))
+	return append(out, args[1:]...)
+}
+
 func init() {
-	execCmd.Flags().BoolP("tty", "t", false, "Allocate a TTY")
-	execCmd.Flags().BoolP("interactive", "i", false, "Keep STDIN open")
+	execCmd.Flags().BoolVarP(&execTTY, "tty", "t", false, "Allocate a TTY")
+	execCmd.Flags().BoolVarP(&execInteractive, "interactive", "i", false, "Keep STDIN open")
+	// Stop flag parsing at the service name so the command keeps its own flags (ls -la, sh -c).
+	execCmd.Flags().SetInterspersed(false)
 }

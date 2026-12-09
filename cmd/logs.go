@@ -24,7 +24,7 @@ var logsCmd = &cobra.Command{
 		}
 
 		if len(targets) == 1 {
-			cName := resolveContainerName(proj, targets[0])
+			cName := backend.ContainerName(proj, targets[0])
 			return backend.Logs(cName, follow)
 		}
 
@@ -34,7 +34,7 @@ var logsCmd = &cobra.Command{
 			wg.Add(1)
 			go func(svc string) {
 				defer wg.Done()
-				cName := resolveContainerName(proj, svc)
+				cName := backend.ContainerName(proj, svc)
 				streamLogs(cName, svc, follow)
 			}(name)
 		}

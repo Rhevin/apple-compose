@@ -21,7 +21,11 @@ var (
 var rootCmd = &cobra.Command{
 	Use:   "apple-compose",
 	Short: "Docker Compose-compatible orchestrator for Apple Containers",
+	// Execute prints the error once; cobra would print it a second time.
+	SilenceErrors: true,
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+		// Flags parsed fine, so a later error is a runtime failure: no usage dump.
+		cmd.SilenceUsage = true
 		// The name becomes a filesystem path (volumes, hosts files), so reject anything compose would not accept.
 		if projectName != "" && loader.NormalizeProjectName(projectName) != projectName {
 			return loader.InvalidProjectNameErr(projectName)

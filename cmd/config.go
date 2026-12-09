@@ -2,7 +2,9 @@ package cmd
 
 import (
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 
 	"github.com/rhevin/apple-compose/internal/backend"
 	"github.com/spf13/cobra"
@@ -30,7 +32,7 @@ var configCmd = &cobra.Command{
 		}
 
 		if configServices {
-			for name := range project.Services {
+			for _, name := range slices.Sorted(maps.Keys(project.Services)) {
 				fmt.Println(name)
 			}
 			return nil

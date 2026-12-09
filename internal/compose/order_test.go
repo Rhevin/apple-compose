@@ -1,6 +1,7 @@
 package compose
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/compose-spec/compose-go/v2/types"
@@ -99,5 +100,23 @@ func TestTopologicalOrder_Chain(t *testing.T) {
 	}
 	if pos["c"] >= pos["b"] || pos["b"] >= pos["a"] {
 		t.Errorf("expected c < b < a, got c=%d b=%d a=%d", pos["c"], pos["b"], pos["a"])
+	}
+}
+
+func TestTopologicalOrder_Deterministic(t *testing.T) {
+	project := &types.Project{Services: types.Services{
+		"web":   {Name: "web", DependsOn: types.DependsOnConfig{"redis": {}, "db": {}}},
+		"db":    {Name: "db"},
+		"redis": {Name: "redis"},
+		"api":   {Name: "api"},
+	}}
+	for i := 0; i < 20; i++ {
+		order, err := TopologicalOrder(project)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(order, ","); got != "api,db,redis,web" {
+			t.Fatalf("run %d: got %s", i, got)
+		}
 	}
 }

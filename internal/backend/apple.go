@@ -141,7 +141,6 @@ func runFlags(project string, svc types.ServiceConfig) ([]string, error) {
 	}
 
 	name := ContainerName(project, svc.Name)
-	network := NetworkName(project)
 
 	args := []string{
 		"run", "--detach",
@@ -149,8 +148,7 @@ func runFlags(project string, svc types.ServiceConfig) ([]string, error) {
 		"--label", fmt.Sprintf("%s=%s", LabelProject, project),
 		"--label", fmt.Sprintf("%s=%s", LabelService, svc.Name),
 		"--label", fmt.Sprintf("%s=%s", LabelConfigHash, serviceConfigHash(project, svc)),
-		"--network", network,
-		"--dns-search", network,
+		"--network", NetworkName(project),
 	}
 
 	for _, p := range svc.Ports {

@@ -544,3 +544,16 @@ func TestEnvFileArgs(t *testing.T) {
 		t.Fatal("cleanup did not remove env file")
 	}
 }
+
+// Peers resolve via /etc/hosts; "<project>_default" is not a valid DNS domain.
+func TestRunArgs_NoProjectDNSSearch(t *testing.T) {
+	args, err := RunArgs("myapp", types.ServiceConfig{Name: "web", Image: "nginx"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range args {
+		if a == "--dns-search" {
+			t.Fatalf("unexpected --dns-search in %v", args)
+		}
+	}
+}

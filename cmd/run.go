@@ -57,10 +57,11 @@ var runCmd = &cobra.Command{
 			svc.Environment = svc.Environment.OverrideBy(types.NewMappingWithEquals(runEnv).Resolve(os.LookupEnv))
 		}
 
-		runArgs, err := backend.ServiceRunArgs(project.Name, backend.PrepareService(svc))
+		runArgs, cleanup, err := backend.ServiceRunArgs(project.Name, backend.PrepareService(svc))
 		if err != nil {
 			return err
 		}
+		defer cleanup()
 
 		// Rebuild as a foreground one-off: RunArgs always starts with
 		// run --detach --name <name>; drop those and add the one-off flags.

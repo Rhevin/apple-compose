@@ -65,18 +65,20 @@ func TestHealthcheckExecArgs_Disabled(t *testing.T) {
 	}
 }
 
-func TestHealthcheckInterval_Default(t *testing.T) {
+func TestHealthcheckPollInterval(t *testing.T) {
 	t.Parallel()
-	if got := healthcheckInterval(&types.HealthCheckConfig{}); got != 30*time.Second {
-		t.Fatalf("got %s", got)
+	cases := []struct {
+		hc   *types.HealthCheckConfig
+		want time.Duration
+	}{
+		{&types.HealthCheckConfig{}, 2 * time.Second},
+		{&types.HealthCheckConfig{Interval: dur(30 * time.Second)}, 2 * time.Second},
+		{&types.HealthCheckConfig{Interval: dur(500 * time.Millisecond)}, 500 * time.Millisecond},
 	}
-}
-
-func TestHealthcheckInterval_Custom(t *testing.T) {
-	t.Parallel()
-	hc := &types.HealthCheckConfig{Interval: dur(5 * time.Second)}
-	if got := healthcheckInterval(hc); got != 5*time.Second {
-		t.Fatalf("got %s", got)
+	for _, c := range cases {
+		if got := healthcheckPollInterval(c.hc); got != c.want {
+			t.Errorf("got %s want %s", got, c.want)
+		}
 	}
 }
 

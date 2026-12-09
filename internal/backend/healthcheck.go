@@ -82,27 +82,23 @@ func waitStarted(name, service string, timeout time.Duration) error {
 }
 
 func waitHealthcheck(name, service string, hc *types.HealthCheckConfig, timeout time.Duration) error {
-	interval := healthcheckInterval(hc)
-	startPeriod := healthcheckStartPeriod(hc)
+	poll := healthcheckPollInterval(hc)
 	deadline := time.Now().Add(timeout)
-	started := time.Now()
-
-	for time.Now().Before(deadline) {
+	for {
 		status, err := containerStatus(name)
-		if err != nil || status.State != "running" {
-			time.Sleep(interval)
-			continue
+		if err == nil && status.State == "stopped" {
+			return fmt.Errorf("service %q exited before becoming healthy; see `apple-compose logs %s`", service, service)
 		}
-		if time.Since(started) < startPeriod {
-			time.Sleep(interval)
-			continue
-		}
-		if err := runHealthcheck(name, hc); err == nil {
+		// Probe during start_period too: there it only excuses failures, a pass still counts.
+		if err == nil && status.State == "running" && runHealthcheck(name, hc) == nil {
 			return nil
 		}
-		time.Sleep(interval)
+		left := time.Until(deadline)
+		if left <= 0 {
+			return fmt.Errorf("service %q did not become healthy within %s", service, timeout)
+		}
+		time.Sleep(min(poll, left))
 	}
-	return fmt.Errorf("service %q did not become healthy within %s", service, timeout)
 }
 
 func waitCompleted(name, service string, timeout time.Duration) error {
@@ -141,18 +137,14 @@ func healthcheckTimeout(hc *types.HealthCheckConfig) time.Duration {
 	return 30 * time.Second
 }
 
-func healthcheckInterval(hc *types.HealthCheckConfig) time.Duration {
-	if hc.Interval != nil {
-		return time.Duration(*hc.Interval)
+// healthcheckPollInterval is how often we probe while waiting: the healthcheck
+// interval, capped at 2s so one failed boot-time probe (default interval 30s)
+// does not use up the whole --wait.
+func healthcheckPollInterval(hc *types.HealthCheckConfig) time.Duration {
+	if hc.Interval != nil && *hc.Interval > 0 {
+		return min(time.Duration(*hc.Interval), 2*time.Second)
 	}
-	return 30 * time.Second
-}
-
-func healthcheckStartPeriod(hc *types.HealthCheckConfig) time.Duration {
-	if hc.StartPeriod != nil {
-		return time.Duration(*hc.StartPeriod)
-	}
-	return 0
+	return 2 * time.Second
 }
 
 func startedState(state string) bool {

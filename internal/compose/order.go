@@ -2,11 +2,14 @@ package compose
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/compose-spec/compose-go/v2/types"
 )
 
 // TopologicalOrder returns service names in dependency order (dependencies first).
+// Ties are broken by name so up/down/stop act in the same order on every run.
 func TopologicalOrder(project *types.Project) ([]string, error) {
 	visited := map[string]bool{}
 	inStack := map[string]bool{}
@@ -25,7 +28,7 @@ func TopologicalOrder(project *types.Project) ([]string, error) {
 		if err != nil {
 			return err
 		}
-		for dep := range svc.DependsOn {
+		for _, dep := range slices.Sorted(maps.Keys(svc.DependsOn)) {
 			if err := visit(dep); err != nil {
 				return err
 			}
@@ -36,7 +39,7 @@ func TopologicalOrder(project *types.Project) ([]string, error) {
 		return nil
 	}
 
-	for name := range project.Services {
+	for _, name := range slices.Sorted(maps.Keys(project.Services)) {
 		if err := visit(name); err != nil {
 			return nil, err
 		}

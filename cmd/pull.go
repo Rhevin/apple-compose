@@ -2,8 +2,10 @@ package cmd
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
+	"slices"
 
 	"github.com/rhevin/apple-compose/internal/backend"
 	"github.com/spf13/cobra"
@@ -22,9 +24,7 @@ var pullCmd = &cobra.Command{
 
 		services := args
 		if len(services) == 0 {
-			for name := range project.Services {
-				services = append(services, name)
-			}
+			services = slices.Sorted(maps.Keys(project.Services))
 		}
 
 		for _, name := range services {

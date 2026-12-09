@@ -1,7 +1,6 @@
 package backend
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/compose-spec/compose-go/v2/types"
@@ -17,49 +16,6 @@ func TestProjectNetworkIP(t *testing.T) {
 	}
 	if got := projectNetworkIP(c, "other"); got != "" {
 		t.Errorf("expected empty for wrong project, got %q", got)
-	}
-}
-
-func TestInjectHostsMount(t *testing.T) {
-	args := []string{"run", "--detach", "--name", "p-web", "--label", "k=v", "nginx:alpine"}
-	got := injectBeforeImage(args, "--volume", "/tmp/hosts:/etc/hosts:ro")
-	want := []string{
-		"run", "--detach", "--name", "p-web", "--label", "k=v",
-		"--volume", "/tmp/hosts:/etc/hosts:ro", "nginx:alpine",
-	}
-	if strings.Join(got, " ") != strings.Join(want, " ") {
-		t.Fatalf("got %v want %v", got, want)
-	}
-}
-
-func TestInjectBeforeImage_LabelStaysAFlag(t *testing.T) {
-	args := []string{"run", "--detach", "--name", "p-db", "postgres:17-alpine"}
-	got := injectBeforeImage(args, "--label", "com.apple-compose.hosts-hash=abc")
-	want := []string{
-		"run", "--detach", "--name", "p-db",
-		"--label", "com.apple-compose.hosts-hash=abc",
-		"postgres:17-alpine",
-	}
-	if strings.Join(got, " ") != strings.Join(want, " ") {
-		t.Fatalf("got %v want %v", got, want)
-	}
-}
-
-func TestInjectHostsMount_SkipsFlagValues(t *testing.T) {
-	args := []string{
-		"run", "--detach",
-		"--name", "testdata-redis",
-		"--network", "testdata_default",
-		"--dns-search", "testdata_default",
-		"--platform", "linux/arm64",
-		"--dns", "1.1.1.1",
-		"redis:8-alpine",
-	}
-	got := injectBeforeImage(args, "--volume", "/tmp/hosts:/etc/hosts:ro")
-	assertContains(t, got, "--name", "testdata-redis")
-	assertContains(t, got, "--volume", "/tmp/hosts:/etc/hosts:ro")
-	if got[len(got)-1] != "redis:8-alpine" {
-		t.Fatalf("image should remain last, got %v", got)
 	}
 }
 

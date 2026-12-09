@@ -1,14 +1,11 @@
 package cmd
 
 import (
-	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 
 	"github.com/rhevin/apple-compose/internal/backend"
 	"github.com/spf13/cobra"
-	"go.yaml.in/yaml/v4"
 )
 
 var (
@@ -41,32 +38,23 @@ var configCmd = &cobra.Command{
 
 		switch configFormat {
 		case "", "yaml":
-			return printConfigYAML(os.Stdout, project)
+			out, err := project.MarshalYAML()
+			if err != nil {
+				return err
+			}
+			_, err = os.Stdout.Write(out)
+			return err
 		case "json":
-			enc := json.NewEncoder(os.Stdout)
-			enc.SetIndent("", "  ")
-			return enc.Encode(project)
+			out, err := project.MarshalJSON()
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Println(string(out))
+			return err
 		default:
 			return fmt.Errorf("unknown format %q (supported: yaml, json)", configFormat)
 		}
 	},
-}
-
-func printConfigYAML(w io.Writer, project interface{}) error {
-	b, err := json.Marshal(project)
-	if err != nil {
-		return err
-	}
-	var obj interface{}
-	if err := json.Unmarshal(b, &obj); err != nil {
-		return err
-	}
-	out, err := yaml.Marshal(obj)
-	if err != nil {
-		return err
-	}
-	_, err = w.Write(out)
-	return err
 }
 
 func init() {

@@ -453,7 +453,7 @@ func WaitHealthy(project string, svc types.ServiceConfig, timeout time.Duration)
 	if hc != nil && !hc.Disable && len(hc.Test) > 0 {
 		return waitHealthcheck(name, svc.Name, hc, timeout)
 	}
-	return waitRunning(name, svc.Name, timeout)
+	return waitStarted(name, svc.Name, timeout)
 }
 
 // ContainerRecord is a parsed entry from `container list --format json`.

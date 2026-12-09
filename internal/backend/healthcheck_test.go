@@ -79,3 +79,11 @@ func TestHealthcheckInterval_Custom(t *testing.T) {
 		t.Fatalf("got %s", got)
 	}
 }
+
+func TestStartedState(t *testing.T) {
+	for state, want := range map[string]bool{"running": true, "stopped": true, "": false, "unknown": false} {
+		if got := startedState(state); got != want {
+			t.Errorf("%q: got %v want %v", state, got, want)
+		}
+	}
+}

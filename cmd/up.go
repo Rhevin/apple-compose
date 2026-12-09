@@ -123,10 +123,7 @@ func waitForServiceReady(project, name string, svc types.ServiceConfig) error {
 		ready = "healthy"
 	}
 	fmt.Printf("      waiting up to %s for %s (%s)...\n", healthWait, name, ready)
-	if err := backend.WaitHealthy(project, svc, healthWait); err != nil {
-		return fmt.Errorf("service %q: %w", name, err)
-	}
-	return nil
+	return backend.WaitHealthy(project, svc, healthWait) // its errors already name the service
 }
 
 func waitForDependencies(project *types.Project, service string, svc types.ServiceConfig) error {

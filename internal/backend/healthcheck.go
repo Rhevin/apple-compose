@@ -51,6 +51,11 @@ func WaitForDependency(project string, dep types.ServiceConfig, condition string
 		}
 		return waitHealthcheck(name, dep.Name, dep.HealthCheck, timeout)
 	case types.ServiceConditionCompletedSuccessfully:
+		// shortcut: container list JSON has no exit code, so any exit counts; check it once Apple exposes one.
+		fmt.Fprintf(os.Stderr,
+			"  WARNING: service %q: container CLI does not report exit codes; service_completed_successfully only waits for it to stop\n",
+			dep.Name,
+		)
 		return waitCompleted(name, dep.Name, timeout)
 	default:
 		fmt.Fprintf(os.Stderr,

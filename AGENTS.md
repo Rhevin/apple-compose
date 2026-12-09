@@ -2,6 +2,10 @@
 
 Docker Compose CLI for Apple container CLI. macOS 26+, arm64. Shells out to `container` (like docker compose → dockerd); requires `container system start`.
 
+## Scope
+- CLI only: no daemon of its own, no Docker socket shim, no Kubernetes
+- Pull-only: `build:` is warned and skipped
+
 ## Architecture
 ```
 cmd/ → internal/compose (Load, TopologicalOrder) → internal/backend → container CLI
@@ -61,6 +65,11 @@ make test               # unit, no CLI needed
 make test-integration   # real containers, needs: container system start
 make fmt                # gofmt + goimports — run before every commit
 ```
+
+Sample stack: `testdata/docker-compose.yml` (nginx + postgres + redis, project `apple-compose`).
+
+## PRs
+1 commit per PR. Branch `<type>/<desc>`. Title `<type>: <subject>` ≤72 chars. Run `make fmt` first.
 
 ## Build
 ```sh

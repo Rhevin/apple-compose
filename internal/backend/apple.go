@@ -117,6 +117,9 @@ func RunArgs(project string, svc types.ServiceConfig) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	for _, kv := range sortedEnvPairs(svc.Environment) {
+		args = append(args, "--env", kv)
+	}
 	return append(args, runTail(svc)...), nil
 }
 
@@ -152,14 +155,6 @@ func runFlags(project string, svc types.ServiceConfig) ([]string, error) {
 
 	for _, p := range svc.Ports {
 		args = append(args, "--publish", publishSpec(p))
-	}
-
-	for k, v := range svc.Environment {
-		val := ""
-		if v != nil {
-			val = *v
-		}
-		args = append(args, "--env", fmt.Sprintf("%s=%s", k, val))
 	}
 
 	if svc.Entrypoint != nil {
@@ -336,24 +331,64 @@ func recreateContainer(project string, svc types.ServiceConfig) error {
 }
 
 // ServiceRunArgs is RunArgs plus peer /etc/hosts discovery, for up and one-off run.
-// Call PrepareService first.
-func ServiceRunArgs(project string, svc types.ServiceConfig) ([]string, error) {
-	args, err := runFlags(project, svc)
+// Environment values go through a private env file so they do not show in `ps`;
+// call cleanup once `container run` has returned. Call PrepareService first.
+func ServiceRunArgs(project string, svc types.ServiceConfig) (args []string, cleanup func(), err error) {
+	args, err = runFlags(project, svc)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	extra, err := peerHostsArgs(project, svc)
+	env, cleanup, err := envFileArgs(svc.Environment)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return append(append(args, extra...), runTail(svc)...), nil
+	peers, err := peerHostsArgs(project, svc)
+	if err != nil {
+		cleanup()
+		return nil, nil, err
+	}
+	args = append(append(args, env...), peers...)
+	return append(args, runTail(svc)...), cleanup, nil
+}
+
+// envFileArgs writes env to a 0600 temp file for --env-file; Apple's parser
+// takes everything after the first '=' literally, so values round-trip exactly.
+// shortcut: values with newlines stay as --env (visible in ps); the file format is one line per variable.
+func envFileArgs(env types.MappingWithEquals) (args []string, cleanup func(), err error) {
+	cleanup = func() {}
+	var lines []string
+	for _, kv := range sortedEnvPairs(env) {
+		if strings.ContainsAny(kv, "\r\n") {
+			args = append(args, "--env", kv)
+			continue
+		}
+		lines = append(lines, kv)
+	}
+	if len(lines) == 0 {
+		return args, cleanup, nil
+	}
+	f, err := os.CreateTemp("", "apple-compose-env-*")
+	if err != nil {
+		return nil, nil, err
+	}
+	cleanup = func() { _ = os.Remove(f.Name()) }
+	_, err = f.WriteString(strings.Join(lines, "\n") + "\n")
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		cleanup()
+		return nil, nil, err
+	}
+	return append(args, "--env-file", f.Name()), cleanup, nil
 }
 
 func createContainer(project string, svc types.ServiceConfig) error {
-	args, err := ServiceRunArgs(project, svc)
+	args, cleanup, err := ServiceRunArgs(project, svc)
 	if err != nil {
 		return err
 	}
+	defer cleanup()
 	fmt.Printf("  [+] %s\n", svc.Name)
 	return run(bin, args...)
 }

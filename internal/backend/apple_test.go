@@ -2,6 +2,7 @@ package backend
 
 import (
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -509,5 +510,37 @@ func TestRunArgs_Prefix(t *testing.T) {
 	}
 	if got := strings.Join(args[:4], " "); got != "run --detach --name myapp-web" {
 		t.Fatalf("unexpected prefix %q", got)
+	}
+}
+
+func TestEnvFileArgs(t *testing.T) {
+	env := types.MappingWithEquals{
+		"PASS":  strPtr(`p@ss w=rd "q"`),
+		"EMPTY": nil,
+		"PEM":   strPtr("a\nb"),
+	}
+	args, cleanup, err := envFileArgs(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertContains(t, args, "--env", "PEM=a\nb")
+	if len(args) != 4 || args[2] != "--env-file" {
+		t.Fatalf("unexpected args %q", args)
+	}
+	path := args[3]
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("env file mode %v, want 0600", info.Mode().Perm())
+	}
+	b, _ := os.ReadFile(path)
+	if got, want := string(b), "EMPTY=\nPASS=p@ss w=rd \"q\"\n"; got != want {
+		t.Fatalf("env file %q, want %q", got, want)
+	}
+	cleanup()
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("cleanup did not remove env file")
 	}
 }

@@ -113,6 +113,23 @@ func DeleteNetwork(project string) {
 // RunArgs builds the `container run` argument list for a service.
 // Call PrepareService first to apply virtiofs DB workarounds.
 func RunArgs(project string, svc types.ServiceConfig) ([]string, error) {
+	args, err := runFlags(project, svc)
+	if err != nil {
+		return nil, err
+	}
+	return append(args, runTail(svc)...), nil
+}
+
+// runTail is the image, then entrypoint args and command, which must follow every flag.
+func runTail(svc types.ServiceConfig) []string {
+	tail := []string{svc.Image}
+	if len(svc.Entrypoint) > 1 {
+		tail = append(tail, svc.Entrypoint[1:]...)
+	}
+	return append(tail, svc.Command...)
+}
+
+func runFlags(project string, svc types.ServiceConfig) ([]string, error) {
 	if svc.Build != nil {
 		return nil, fmt.Errorf(
 			"service %q has a 'build' key — custom builds not supported in v0.1 (pull-only mode); remove 'build' or provide a pre-built image",
@@ -145,14 +162,12 @@ func RunArgs(project string, svc types.ServiceConfig) ([]string, error) {
 		args = append(args, "--env", fmt.Sprintf("%s=%s", k, val))
 	}
 
-	var entryArgs []string
 	if svc.Entrypoint != nil {
 		if len(svc.Entrypoint) == 0 {
 			args = append(args, "--entrypoint", "")
 		} else {
-			// CLI takes one executable. Remaining entrypoint elements are args, prepended to command.
+			// CLI takes one executable; the remaining elements go in runTail, before the command.
 			args = append(args, "--entrypoint", svc.Entrypoint[0])
-			entryArgs = svc.Entrypoint[1:]
 		}
 	}
 
@@ -239,12 +254,6 @@ func RunArgs(project string, svc types.ServiceConfig) ([]string, error) {
 		args = append(args, "--shm-size", formatByteSize(int64(svc.ShmSize)))
 	}
 
-	args = append(args, svc.Image)
-	args = append(args, entryArgs...)
-	if len(svc.Command) > 0 {
-		args = append(args, svc.Command...)
-	}
-
 	return args, nil
 }
 
@@ -329,7 +338,7 @@ func recreateContainer(project string, svc types.ServiceConfig) error {
 // ServiceRunArgs is RunArgs plus peer /etc/hosts discovery, for up and one-off run.
 // Call PrepareService first.
 func ServiceRunArgs(project string, svc types.ServiceConfig) ([]string, error) {
-	args, err := RunArgs(project, svc)
+	args, err := runFlags(project, svc)
 	if err != nil {
 		return nil, err
 	}
@@ -337,7 +346,7 @@ func ServiceRunArgs(project string, svc types.ServiceConfig) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return injectBeforeImage(args, extra...), nil
+	return append(append(args, extra...), runTail(svc)...), nil
 }
 
 func createContainer(project string, svc types.ServiceConfig) error {

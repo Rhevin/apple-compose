@@ -16,6 +16,8 @@ const LabelConfigHash = "com.apple-compose.config-hash"
 func serviceConfigHash(project string, svc types.ServiceConfig) string {
 	h := sha256.New()
 	hashWrite(h, svc.Image)
+	// Bumped when how apple-compose creates containers changes, so old ones are recreated once.
+	hashWrite(h, "layout:hosts-rw")
 
 	for _, p := range composePortKeys(svc.Ports) {
 		hashWrite(h, "port:"+p)

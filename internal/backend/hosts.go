@@ -1,10 +1,9 @@
 package backend
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -12,7 +11,8 @@ import (
 	"github.com/compose-spec/compose-go/v2/types"
 )
 
-const LabelHostsHash = "com.apple-compose.hosts-hash"
+// LabelOneOff marks `run` containers so they are not listed as service peers.
+const LabelOneOff = "com.apple-compose.oneoff"
 
 type containerNetworkStatus struct {
 	Network     string `json:"network"`
@@ -46,60 +46,61 @@ type hostsEntry struct {
 	names []string
 }
 
-// writeHostsFile persists an /etc/hosts bind-mount for peer service discovery.
-// The file lives under ~/.apple-compose/hosts so `container start` still
-// finds the mount source after stop (container CLI 1.3.0+ rejects missing paths).
-func writeHostsFile(project, service string, entries []hostsEntry) (string, error) {
-	dir := namedHostsDir(project, service)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
-	}
-	path := filepath.Join(dir, "hosts")
-	if err := os.WriteFile(path, []byte(hostsFileContent(entries)), 0o644); err != nil {
-		return "", err
-	}
-	return path, nil
-}
+// Service discovery: every service container gets a writable bind mount of
+// ~/.apple-compose/hosts/<project>/<service>/hosts on /etc/hosts. The file holds
+// the right peers when the container boots; later IP changes (every create or
+// start assigns a new IP) are written in place with `container exec`, which goes
+// through the mount, so the host copy always mirrors what the container sees.
+// Peers are never recreated just to update /etc/hosts.
 
 func hostsFileContent(entries []hostsEntry) string {
 	var b strings.Builder
 	fmt.Fprintln(&b, "127.0.0.1\tlocalhost")
-	fmt.Fprintln(&b, "::1\tip6-localhost ip6-loopback")
+	fmt.Fprintln(&b, "::1\tlocalhost ip6-localhost ip6-loopback")
 	for _, e := range entries {
 		fmt.Fprintf(&b, "%s\t%s\n", e.ip, strings.Join(e.names, " "))
 	}
 	return b.String()
 }
 
-func namedHostsDir(project, service string) string {
+func hostsFilePath(project, service string) string {
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".apple-compose", "hosts", project, service)
+	return filepath.Join(home, ".apple-compose", "hosts", project, service, "hosts")
 }
 
-// projectHostsEntries lists running peers of svc plus its extra_hosts, sorted by IP.
-func projectHostsEntries(containers []appleContainer, project string, svc types.ServiceConfig) []hostsEntry {
+// writeHostsFile writes the host copy; only valid while the container is not running.
+func writeHostsFile(path, content string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(content), 0o644)
+}
+
+// projectHostsEntries lists the running service containers of the project
+// (the service itself included) plus its extra_hosts, sorted by IP.
+func projectHostsEntries(containers []appleContainer, project string, extra types.HostsList) []hostsEntry {
 	byIP := map[string][]string{}
 	add := func(ip, name string) {
-		if ip == "" || name == "" {
-			return
+		if ip != "" && name != "" {
+			byIP[ip] = append(byIP[ip], name)
 		}
-		byIP[ip] = append(byIP[ip], name)
 	}
 
 	for _, c := range containers {
-		if c.Configuration.Labels[LabelProject] != project || c.Status.State != "running" {
+		labels := c.Configuration.Labels
+		if labels[LabelProject] != project || labels[LabelOneOff] != "" || c.Status.State != "running" {
 			continue
 		}
-		peerSvc := c.Configuration.Labels[LabelService]
-		if peerSvc == "" || peerSvc == svc.Name {
+		svc := labels[LabelService]
+		if svc == "" {
 			continue
 		}
 		ip := projectNetworkIP(c, project)
-		add(ip, peerSvc)
-		add(ip, ContainerName(project, peerSvc))
+		add(ip, svc)
+		add(ip, ContainerName(project, svc))
 	}
 
-	for host, ips := range svc.ExtraHosts {
+	for host, ips := range extra {
 		for _, ip := range ips {
 			add(ip, host)
 		}
@@ -135,74 +136,42 @@ func uniqueSorted(in []string) []string {
 	return out
 }
 
-// hostsHash fingerprints peer /etc/hosts entries; "" when there are none.
-func hostsHash(entries []hostsEntry) string {
-	if len(entries) == 0 {
-		return ""
-	}
-	parts := make([]string, 0, len(entries))
-	for _, e := range entries {
-		parts = append(parts, e.ip+":"+strings.Join(e.names, ","))
-	}
-	sum := sha256.Sum256([]byte(strings.Join(parts, "\n")))
-	return hex.EncodeToString(sum[:8])
-}
-
-func hostsStale(containers []appleContainer, project string, c appleContainer, svc types.ServiceConfig) bool {
-	want := hostsHash(projectHostsEntries(containers, project, svc))
-	return want != "" && c.Configuration.Labels[LabelHostsHash] != want
-}
-
-// peerHostsArgs returns the hosts-hash label and /etc/hosts mount flags for svc.
-func peerHostsArgs(project string, svc types.ServiceConfig) ([]string, error) {
-	containers, err := listContainers()
-	if err != nil {
-		return nil, err
-	}
-	entries := projectHostsEntries(containers, project, svc)
-	if len(entries) == 0 {
-		return nil, nil
-	}
-	path, err := writeHostsFile(project, svc.Name, entries)
-	if err != nil {
-		return nil, fmt.Errorf("preparing hosts file: %w", err)
-	}
-	return []string{
-		"--label", fmt.Sprintf("%s=%s", LabelHostsHash, hostsHash(entries)),
-		"--volume", path + ":/etc/hosts:ro",
-	}, nil
-}
-
-// RefreshPeerHosts recreates running peers whose /etc/hosts is missing the newly started service.
-func RefreshPeerHosts(project, startedService string, services map[string]types.ServiceConfig) error {
+// prepareHostsFile writes the hosts file a container of svc should boot with.
+func prepareHostsFile(path, project string, svc types.ServiceConfig) error {
 	containers, err := listContainers()
 	if err != nil {
 		return err
 	}
-	current := containers
+	if err := writeHostsFile(path, hostsFileContent(projectHostsEntries(containers, project, svc.ExtraHosts))); err != nil {
+		return fmt.Errorf("preparing hosts file: %w", err)
+	}
+	return nil
+}
+
+// SyncHosts rewrites /etc/hosts in every running service container of the
+// project whose host copy differs from the current peers. Failures (an image
+// without sh) are warnings: the container keeps the entries it booted with.
+// services (from the compose file) supplies each service's extra_hosts.
+func SyncHosts(project string, services map[string]types.ServiceConfig) error {
+	containers, err := listContainers()
+	if err != nil {
+		return err
+	}
 	for _, c := range containers {
-		if c.Configuration.Labels[LabelProject] != project || c.Status.State != "running" {
+		labels := c.Configuration.Labels
+		svcName := labels[LabelService]
+		if labels[LabelProject] != project || labels[LabelOneOff] != "" || svcName == "" || c.Status.State != "running" {
 			continue
 		}
-		peerName := c.Configuration.Labels[LabelService]
-		if peerName == "" || peerName == startedService {
+		want := hostsFileContent(projectHostsEntries(containers, project, services[svcName].ExtraHosts))
+		path := hostsFilePath(project, svcName)
+		if have, err := os.ReadFile(path); err == nil && string(have) == want {
 			continue
 		}
-		svc, ok := services[peerName]
-		if !ok {
-			continue
-		}
-		svc = PrepareService(svc)
-		if !hostsStale(current, project, c, svc) {
-			continue
-		}
-		fmt.Printf("  [~] %s (refreshing /etc/hosts for %s)\n", peerName, startedService)
-		if err := recreateContainer(project, svc); err != nil {
-			return fmt.Errorf("refreshing hosts for %q: %w", peerName, err)
-		}
-		// A recreated peer may get a new IP; later peers must see it.
-		if current, err = listContainers(); err != nil {
-			return err
+		cmd := exec.Command(bin, "exec", "--interactive", c.Configuration.ID, "sh", "-c", "cat > /etc/hosts")
+		cmd.Stdin = strings.NewReader(want)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			fmt.Fprintf(os.Stderr, "  WARNING: could not update /etc/hosts in %s: %v %s\n", c.Configuration.ID, err, strings.TrimSpace(string(out)))
 		}
 	}
 	return nil

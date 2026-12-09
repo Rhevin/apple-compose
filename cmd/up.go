@@ -58,6 +58,8 @@ var upCmd = &cobra.Command{
 		}
 
 		fmt.Printf("Starting project %q (%d services)\n", project.Name, len(order))
+		// Containers started below get new IPs; tell every running peer, even if a later service fails.
+		defer syncHosts(project)
 
 		for _, name := range order {
 			svc := project.Services[name]
@@ -76,10 +78,6 @@ var upCmd = &cobra.Command{
 
 			if err := waitForServiceReady(project.Name, name, svc); err != nil {
 				return err
-			}
-
-			if err := backend.RefreshPeerHosts(project.Name, name, project.Services); err != nil {
-				return fmt.Errorf("refreshing peer hosts after %q: %w", name, err)
 			}
 		}
 

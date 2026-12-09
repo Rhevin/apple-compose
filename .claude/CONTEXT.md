@@ -12,13 +12,13 @@ cmd/ → internal/compose (Load, TopologicalOrder) → internal/backend → cont
 
 ## Key files
 - `cmd/root.go` — global flags, `loadProject()`, CLI version check, completions
-- `cmd/up.go` — `depends_on` waits, `--force-recreate`, `--remove-orphans`, `RefreshPeerHosts`
+- `cmd/up.go` — `depends_on` waits, `--force-recreate`, `--remove-orphans`, `SyncHosts` at the end
 - `cmd/util.go` — `topologicalOrder`, `serviceTargets`, `stopOptionsForService`
 - `internal/compose/loader.go` — multi-file `-f` merge via compose-go
 - `internal/backend/apple.go` — `RunArgs`, `Up`, `Down`, `PS`, container JSON
 - `internal/backend/config.go` — config-hash drift detection (all RunArgs fields)
 - `internal/backend/healthcheck.go` — `healthcheck` + `depends_on` condition polling
-- `internal/backend/hosts.go` — peer `/etc/hosts` injection, hosts-hash, `RefreshPeerHosts`
+- `internal/backend/hosts.go` — peer `/etc/hosts` rw mount + `SyncHosts` in-place updates
 - `internal/backend/volumes.go` — postgres/mysql virtiofs workarounds (`PrepareService`)
 - `internal/backend/unsupported.go` — warn on unsupported compose keys
 - `internal/backend/version.go` — warn if container CLI < 1.0.0
@@ -28,7 +28,7 @@ cmd/ → internal/compose (Load, TopologicalOrder) → internal/backend → cont
 - Network: `{project}_default`
 - Volumes: `~/.apple-compose/volumes/{project}/{volume}/`
 - Hosts files: `~/.apple-compose/hosts/{project}/{service}/hosts` (persist so `start` after `stop` keeps the virtiofs source)
-- Labels: `com.apple-compose.project`, `com.apple-compose.service`, `com.apple-compose.config-hash`, `com.apple-compose.hosts-hash`
+- Labels: `com.apple-compose.project`, `com.apple-compose.service`, `com.apple-compose.config-hash`, `com.apple-compose.oneoff` (run containers)
 
 ## Commands (all implemented)
 up, down, ps, logs, pull, exec, run, stop, start, restart, kill, rm, cp, top, stats, images, port, config, ls, prune, login, logout, completion
@@ -39,8 +39,8 @@ Not implemented (stub commands): pause, unpause, events, wait, watch, scale, com
 - `build:` → warn + skip (pull-only)
 - `restart:` → unsupported key warning (no `--restart` in Apple CLI)
 - Named volumes + virtiofs → `chown` fails → `PrepareService` auto-sets `PGDATA=/tmp/pgdata` for postgres
-- `up` idempotent: skip running; recreate on config-hash or hosts-hash drift, or `--force-recreate`
-- DNS: inject peer IPs into `/etc/hosts`; `RefreshPeerHosts` recreates stale peers after each `up`
+- `up` idempotent: skip running; recreate on config-hash drift or `--force-recreate`
+- DNS: rw mount of `~/.apple-compose/hosts/<project>/<service>/hosts` on `/etc/hosts`; `SyncHosts` rewrites it via `container exec` after up/start/restart (IPs change on every start). Never recreate to refresh hosts
 - JSON (container 1.0.0+): `status.state`, `status.networks`, `configuration.publishedPorts`, `configuration.labels` (map)
 - Compose in `RunArgs`: env (env_file is merged by compose-go; `up`/`run` pass values via a 0600 temp `--env-file`), entrypoint, user, workdir, caps, tmpfs, read_only, ulimits, init, shm_size, deploy.resources.limits, extra_hosts, platform, dns, dns_search, dns_opt
 - Registry: `pull --scheme` / `login --scheme` are `http` or `https` only (`auto` removed in container CLI 1.3.0; omit the flag to use the CLI default, https)

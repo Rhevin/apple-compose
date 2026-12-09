@@ -68,7 +68,7 @@ Unsupported keys in a compose file trigger warnings on `up` and `config`.
 - **No restart policy** — services won't auto-restart on crash
 - **Named volumes** live at `~/.apple-compose/volumes/<project>/<volume>/` and survive `down`; remove them with `down -v`
 - **virtiofs** — `chown`/`chmod` on mounts fails; postgres named volumes auto-set `PGDATA=/tmp/pgdata`
-- **Service discovery** — each project gets a `<project>_default` network; peer service names (and `extra_hosts`) are written to `/etc/hosts` (files under `~/.apple-compose/hosts/`), and running peers are recreated when a new service joins. `ps` shows each project-network IP
+- **Service discovery** — each project gets a `<project>_default` network; peer service names (and `extra_hosts`) are written to each container's `/etc/hosts` (mirrored under `~/.apple-compose/hosts/`) and updated in place after `up`, `start` and `restart`, since containers get a new IP on every start. Needs `sh` in the image for updates. `ps` shows each project-network IP
 - **`service_completed_successfully`** waits for the dependency to stop but cannot check its exit code (the container CLI does not report it)
 - **No automatic `compose.override.yml`** — pass override files explicitly with `-f`
 - **Config drift** — compose field changes tracked via config-hash trigger recreation; use `--force-recreate` to override

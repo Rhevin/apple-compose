@@ -53,7 +53,6 @@ var upCmd = &cobra.Command{
 			return nil
 		}
 
-		// Create shared network (no-op on macOS < 26)
 		if err := backend.EnsureNetwork(project.Name); err != nil {
 			fmt.Fprintf(os.Stderr, "WARNING: could not create network: %v\n", err)
 		}

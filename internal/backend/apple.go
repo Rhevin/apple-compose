@@ -99,35 +99,28 @@ func NetworkName(project string) string {
 }
 
 // EnsureNetwork creates the project network if it doesn't exist.
-// Network commands require macOS 26+; on older systems this is a no-op.
 func EnsureNetwork(project string) error {
 	name := NetworkName(project)
 	out, err := exec.Command(bin, "network", "list", "--format", "json").Output()
 	if err != nil {
-		return nil // network subcommand not available (macOS < 26)
+		return fmt.Errorf("listing networks: %w", err)
 	}
-
 	var networks []struct {
-		ID            string `json:"id"`
-		Name          string `json:"name"` // pre-1.0
-		Configuration struct {
-			Name string `json:"name"`
-		} `json:"configuration"`
+		ID string `json:"id"`
 	}
 	if err := json.Unmarshal(out, &networks); err != nil {
-		return nil
+		return fmt.Errorf("parsing network list: %w", err)
 	}
 	for _, n := range networks {
-		if n.ID == name || n.Name == name || n.Configuration.Name == name {
+		if n.ID == name {
 			return nil
 		}
 	}
 
 	fmt.Printf("  [net] creating network %q\n", name)
-	cmd := exec.Command(bin, "network", "create", name)
-	cmd.Stdout = os.Stdout
-	// Suppress stderr — "already exists" error is not actionable
-	_ = cmd.Run()
+	if out, err := exec.Command(bin, "network", "create", name).CombinedOutput(); err != nil {
+		return fmt.Errorf("creating network %q: %w: %s", name, err, strings.TrimSpace(string(out)))
+	}
 	return nil
 }
 

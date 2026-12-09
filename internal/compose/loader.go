@@ -2,7 +2,6 @@ package compose
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 
 	"github.com/compose-spec/compose-go/v2/cli"
@@ -36,14 +35,11 @@ func Load(files []string, opts ...Options) (*types.Project, error) {
 		absFiles[i] = abs
 	}
 
-	name := o.ProjectName
-	if name == "" {
-		name = projectName(absFiles[0])
-	}
-
+	// compose-go applies docker's precedence when no name is passed:
+	// COMPOSE_PROJECT_NAME > top-level name: > normalized directory name.
 	popts := []cli.ProjectOptionsFn{
 		cli.WithWorkingDirectory(filepath.Dir(absFiles[0])),
-		cli.WithName(name),
+		cli.WithName(o.ProjectName),
 		cli.WithDotEnv,
 		cli.WithOsEnv,
 	}
@@ -62,11 +58,4 @@ func Load(files []string, opts ...Options) (*types.Project, error) {
 	}
 
 	return projectOpts.LoadProject(context.Background())
-}
-
-func projectName(composeFile string) string {
-	if name := os.Getenv("COMPOSE_PROJECT_NAME"); name != "" {
-		return name
-	}
-	return filepath.Base(filepath.Dir(composeFile))
 }

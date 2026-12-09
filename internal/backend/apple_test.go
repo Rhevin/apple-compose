@@ -519,3 +519,14 @@ func assertArg(t *testing.T, args []string, value string) {
 	}
 	t.Errorf("expected %q in args: %v", value, args)
 }
+
+// cmd/run.go strips this exact prefix to turn RunArgs into a foreground one-off.
+func TestRunArgs_Prefix(t *testing.T) {
+	args, err := RunArgs("myapp", types.ServiceConfig{Name: "web", Image: "nginx"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(args[:4], " "); got != "run --detach --name myapp-web" {
+		t.Fatalf("unexpected prefix %q", got)
+	}
+}

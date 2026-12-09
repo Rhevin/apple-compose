@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/compose-spec/compose-go/v2/loader"
 	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/rhevin/apple-compose/internal/backend"
 	"github.com/rhevin/apple-compose/internal/compose"
@@ -20,11 +21,16 @@ var (
 var rootCmd = &cobra.Command{
 	Use:   "apple-compose",
 	Short: "Docker Compose-compatible orchestrator for Apple Containers",
-	PersistentPreRun: func(cmd *cobra.Command, args []string) {
+	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+		// The name becomes a filesystem path (volumes, hosts files), so reject anything compose would not accept.
+		if projectName != "" && loader.NormalizeProjectName(projectName) != projectName {
+			return loader.InvalidProjectNameErr(projectName)
+		}
 		if cmd.Name() == "help" || cmd.Name() == "completion" {
-			return
+			return nil
 		}
 		backend.WarnContainerCLIVersion()
+		return nil
 	},
 }
 

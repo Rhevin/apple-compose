@@ -22,7 +22,7 @@ func TestProjectNetworkIP(t *testing.T) {
 
 func TestInjectHostsMount(t *testing.T) {
 	args := []string{"run", "--detach", "--name", "p-web", "--label", "k=v", "nginx:alpine"}
-	got := injectHostsMount(args, "/tmp/hosts")
+	got := injectBeforeImage(args, "--volume", "/tmp/hosts:/etc/hosts:ro")
 	want := []string{
 		"run", "--detach", "--name", "p-web", "--label", "k=v",
 		"--volume", "/tmp/hosts:/etc/hosts:ro", "nginx:alpine",
@@ -55,7 +55,7 @@ func TestInjectHostsMount_SkipsFlagValues(t *testing.T) {
 		"--dns", "1.1.1.1",
 		"redis:8-alpine",
 	}
-	got := injectHostsMount(args, "/tmp/hosts")
+	got := injectBeforeImage(args, "--volume", "/tmp/hosts:/etc/hosts:ro")
 	assertContains(t, got, "--name", "testdata-redis")
 	assertContains(t, got, "--volume", "/tmp/hosts:/etc/hosts:ro")
 	if got[len(got)-1] != "redis:8-alpine" {
@@ -63,21 +63,31 @@ func TestInjectHostsMount_SkipsFlagValues(t *testing.T) {
 	}
 }
 
-func TestProjectHostsEntries_ExtraHosts(t *testing.T) {
+func peer(project, service, state, ip string) appleContainer {
+	c := appleContainer{}
+	c.Configuration.ID = ContainerName(project, service)
+	c.Configuration.Labels = map[string]string{LabelProject: project, LabelService: service}
+	c.Status.State = state
+	c.Status.Networks = []containerNetworkStatus{{Network: NetworkName(project), IPv4Address: ip + "/24"}}
+	return c
+}
+
+func TestProjectHostsEntries(t *testing.T) {
+	containers := []appleContainer{
+		peer("proj", "db", "running", "10.0.0.2"),
+		peer("proj", "web", "running", "10.0.0.3"),   // self: skipped
+		peer("proj", "cache", "stopped", "10.0.0.4"), // not running: skipped
+		peer("other", "db", "running", "10.0.0.5"),   // other project: skipped
+	}
 	svc := types.ServiceConfig{
-		Name: "web",
-		ExtraHosts: types.HostsList{
-			"api.example.com": {"10.0.0.1"},
-		},
+		Name:       "web",
+		ExtraHosts: types.HostsList{"api.example.com": {"10.0.0.1"}},
 	}
-	byIP := map[string][]string{}
-	for host, ips := range svc.ExtraHosts {
-		for _, ip := range ips {
-			byIP[ip] = append(byIP[ip], host)
-		}
-	}
-	if len(byIP["10.0.0.1"]) != 1 || byIP["10.0.0.1"][0] != "api.example.com" {
-		t.Fatalf("extra_hosts merge failed: %v", byIP)
+	got := hostsFileContent(projectHostsEntries(containers, "proj", svc))
+	want := "127.0.0.1\tlocalhost\n::1\tip6-localhost ip6-loopback\n" +
+		"10.0.0.1\tapi.example.com\n10.0.0.2\tdb proj-db\n"
+	if got != want {
+		t.Fatalf("got %q\nwant %q", got, want)
 	}
 }
 
@@ -95,22 +105,19 @@ func TestFormatContainerAddresses(t *testing.T) {
 	}
 }
 
-func TestHostsStale_NoPeers(t *testing.T) {
+func TestHostsStale(t *testing.T) {
 	svc := types.ServiceConfig{Name: "web"}
-	c := appleContainer{}
-	c.Configuration.Labels = map[string]string{LabelHostsHash: "stale"}
-	if hostsStale("proj", c, svc) {
+	c := peer("proj", "web", "running", "10.0.0.3")
+	c.Configuration.Labels[LabelHostsHash] = "stale"
+	if hostsStale(nil, "proj", c, svc) {
 		t.Fatal("expected not stale when no running peers need hosts entries")
 	}
-}
-
-func TestHostsFileContent(t *testing.T) {
-	entries := []hostsEntry{{ip: "10.0.0.2", names: []string{"db", "proj-db"}}}
-	var b strings.Builder
-	for _, e := range entries {
-		b.WriteString(e.ip + "\t" + strings.Join(e.names, " ") + "\n")
+	containers := []appleContainer{peer("proj", "db", "running", "10.0.0.2"), c}
+	if !hostsStale(containers, "proj", c, svc) {
+		t.Fatal("expected stale when label does not match peers")
 	}
-	if !strings.Contains(b.String(), "10.0.0.2\tdb proj-db") {
-		t.Fatalf("unexpected hosts content: %q", b.String())
+	c.Configuration.Labels[LabelHostsHash] = hostsHash(projectHostsEntries(containers, "proj", svc))
+	if hostsStale(containers, "proj", c, svc) {
+		t.Fatal("expected fresh when label matches peers")
 	}
 }

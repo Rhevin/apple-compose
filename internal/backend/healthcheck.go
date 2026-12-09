@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -119,9 +120,17 @@ func runHealthcheck(containerName string, hc *types.HealthCheckConfig) error {
 	if err != nil {
 		return err
 	}
-	execArgs := append([]string{"exec", containerName}, args...)
-	cmd := exec.Command(bin, execArgs...)
-	return cmd.Run()
+	ctx, cancel := context.WithTimeout(context.Background(), healthcheckTimeout(hc))
+	defer cancel()
+	return exec.CommandContext(ctx, bin, append([]string{"exec", containerName}, args...)...).Run()
+}
+
+// healthcheckTimeout bounds one probe so a hung exec cannot outlive the --wait deadline.
+func healthcheckTimeout(hc *types.HealthCheckConfig) time.Duration {
+	if hc.Timeout != nil && *hc.Timeout > 0 {
+		return time.Duration(*hc.Timeout)
+	}
+	return 30 * time.Second
 }
 
 func healthcheckInterval(hc *types.HealthCheckConfig) time.Duration {

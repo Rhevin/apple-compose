@@ -12,7 +12,10 @@ var stopCmd = &cobra.Command{
 	Use:   "stop [service...]",
 	Short: "Stop running containers without removing them",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		proj := resolveProjectName()
+		proj, err := resolveProjectName()
+		if err != nil {
+			return err
+		}
 		targets := resolveTargets(proj, args)
 		project, _ := loadProject()
 		fmt.Printf("Stopping project %q\n", proj)
@@ -32,7 +35,10 @@ var startCmd = &cobra.Command{
 	Use:   "start [service...]",
 	Short: "Start stopped containers",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		proj := resolveProjectName()
+		proj, err := resolveProjectName()
+		if err != nil {
+			return err
+		}
 		targets := resolveTargets(proj, args)
 		project, _ := loadProject()
 		fmt.Printf("Starting project %q\n", proj)
@@ -51,7 +57,10 @@ var restartCmd = &cobra.Command{
 	Use:   "restart [service...]",
 	Short: "Restart service containers",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		proj := resolveProjectName()
+		proj, err := resolveProjectName()
+		if err != nil {
+			return err
+		}
 		targets := resolveTargets(proj, args)
 		project, _ := loadProject()
 		fmt.Printf("Restarting project %q\n", proj)
@@ -77,7 +86,10 @@ var killCmd = &cobra.Command{
 	Use:   "kill [service...]",
 	Short: "Force stop service containers",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		proj := resolveProjectName()
+		proj, err := resolveProjectName()
+		if err != nil {
+			return err
+		}
 		targets := resolveTargets(proj, args)
 		fmt.Printf("Killing project %q\n", proj)
 		for i := len(targets) - 1; i >= 0; i-- {
@@ -102,7 +114,10 @@ var rmCmd = &cobra.Command{
 	Use:   "rm [service...]",
 	Short: "Remove stopped service containers",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		proj := resolveProjectName()
+		proj, err := resolveProjectName()
+		if err != nil {
+			return err
+		}
 		targets := resolveTargets(proj, args)
 		fmt.Printf("Removing containers for project %q\n", proj)
 		for i := len(targets) - 1; i >= 0; i-- {

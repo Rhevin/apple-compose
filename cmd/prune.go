@@ -30,6 +30,14 @@ images and networks. Use --volumes to delete named volume data for this project.
   # equivalent of: docker system prune -f -a
   apple-compose prune --force -a --volumes`,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		var proj string
+		if pruneVolumes {
+			var err error
+			if proj, err = resolveProjectName(); err != nil {
+				return err
+			}
+		}
+
 		// -a implies --networks (matches docker system prune -a behaviour)
 		if pruneAll {
 			pruneNetwork = true
@@ -47,7 +55,7 @@ images and networks. Use --volumes to delete named volume data for this project.
 				fmt.Println("  - dangling images")
 			}
 			if pruneVolumes {
-				fmt.Printf("  - named volume data for project %q\n", resolveProjectName())
+				fmt.Printf("  - named volume data for project %q\n", proj)
 			}
 			fmt.Print("\nContinue? [y/N] ")
 			reader := bufio.NewReader(os.Stdin)
@@ -80,7 +88,6 @@ images and networks. Use --volumes to delete named volume data for this project.
 
 		// Named volumes
 		if pruneVolumes {
-			proj := resolveProjectName()
 			fmt.Printf("Removing named volumes for project %q...\n", proj)
 			if err := backend.RemoveNamedVolumes(proj); err != nil {
 				fmt.Fprintf(os.Stderr, "  warning: %v\n", err)

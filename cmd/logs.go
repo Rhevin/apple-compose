@@ -19,7 +19,10 @@ var logsCmd = &cobra.Command{
 	Use:   "logs [service...]",
 	Short: "Fetch logs from service containers",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		proj := resolveProjectName()
+		proj, err := resolveProjectName()
+		if err != nil {
+			return err
+		}
 		targets := resolveTargets(proj, args)
 
 		if len(targets) == 0 {

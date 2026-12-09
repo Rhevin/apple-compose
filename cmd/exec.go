@@ -18,7 +18,11 @@ var execCmd = &cobra.Command{
 	Short: "Execute a command in a running container",
 	Args:  cobra.MinimumNArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		c := exec.Command("container", execArgs(resolveProjectName(), args)...)
+		proj, err := resolveProjectName()
+		if err != nil {
+			return err
+		}
+		c := exec.Command("container", execArgs(proj, args)...)
 		c.Stdin = os.Stdin
 		c.Stdout = os.Stdout
 		c.Stderr = os.Stderr

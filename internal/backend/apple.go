@@ -308,15 +308,15 @@ func Up(project string, svc types.ServiceConfig, opts UpOptions) error {
 		fmt.Printf("  [~] %s (recreating: %s)\n", svc.Name, reason)
 		return recreateContainer(project, svc)
 	}
-	if hostsStale(containers, project, c, svc) {
-		fmt.Printf("  [~] %s (recreating: /etc/hosts out of date)\n", svc.Name)
-		return recreateContainer(project, svc)
-	}
 	if c.Status.State == "running" {
 		fmt.Printf("  [=] %s (already running)\n", svc.Name)
 		return nil
 	}
 	fmt.Printf("  [>] %s (restarting stopped container)\n", svc.Name)
+	// Peers have new IPs since it stopped; it reads the host copy when it starts.
+	if err := prepareHostsFile(hostsFilePath(project, svc.Name), project, svc); err != nil {
+		return err
+	}
 	return Start(name)
 }
 
@@ -331,21 +331,37 @@ func recreateContainer(project string, svc types.ServiceConfig) error {
 // ServiceRunArgs is RunArgs plus peer /etc/hosts discovery, for up and one-off run.
 // Environment values go through a private env file so they do not show in `ps`;
 // call cleanup once `container run` has returned. Call PrepareService first.
-func ServiceRunArgs(project string, svc types.ServiceConfig) (args []string, cleanup func(), err error) {
+func ServiceRunArgs(project string, svc types.ServiceConfig, oneOff bool) (args []string, cleanup func(), err error) {
 	args, err = runFlags(project, svc)
 	if err != nil {
 		return nil, nil, err
 	}
-	env, cleanup, err := envFileArgs(svc.Environment)
+	env, envCleanup, err := envFileArgs(svc.Environment)
 	if err != nil {
 		return nil, nil, err
 	}
-	peers, err := peerHostsArgs(project, svc)
-	if err != nil {
+	cleanup = envCleanup
+
+	hostsPath := hostsFilePath(project, svc.Name)
+	if oneOff {
+		// A one-off must not share (and overwrite) the service's hosts file.
+		// shortcut: the file is removed after the run, so a one-off kept with --rm=false cannot be started again.
+		f, err := os.CreateTemp("", "apple-compose-hosts-*")
+		if err != nil {
+			cleanup()
+			return nil, nil, err
+		}
+		_ = f.Close()
+		hostsPath = f.Name()
+		cleanup = func() { envCleanup(); _ = os.Remove(hostsPath) }
+		args = append(args, "--label", LabelOneOff+"=true")
+	}
+	if err := prepareHostsFile(hostsPath, project, svc); err != nil {
 		cleanup()
 		return nil, nil, err
 	}
-	args = append(append(args, env...), peers...)
+	args = append(args, env...)
+	args = append(args, "--volume", hostsPath+":/etc/hosts")
 	return append(args, runTail(svc)...), cleanup, nil
 }
 
@@ -382,7 +398,7 @@ func envFileArgs(env types.MappingWithEquals) (args []string, cleanup func(), er
 }
 
 func createContainer(project string, svc types.ServiceConfig) error {
-	args, cleanup, err := ServiceRunArgs(project, svc)
+	args, cleanup, err := ServiceRunArgs(project, svc, false)
 	if err != nil {
 		return err
 	}

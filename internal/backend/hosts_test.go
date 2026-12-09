@@ -29,19 +29,19 @@ func peer(project, service, state, ip string) appleContainer {
 }
 
 func TestProjectHostsEntries(t *testing.T) {
+	oneOff := peer("proj", "web", "running", "10.0.0.9")
+	oneOff.Configuration.Labels[LabelOneOff] = "true"
 	containers := []appleContainer{
 		peer("proj", "db", "running", "10.0.0.2"),
-		peer("proj", "web", "running", "10.0.0.3"),   // self: skipped
+		peer("proj", "web", "running", "10.0.0.3"),   // self: listed, the runtime default has it too
 		peer("proj", "cache", "stopped", "10.0.0.4"), // not running: skipped
 		peer("other", "db", "running", "10.0.0.5"),   // other project: skipped
+		oneOff, // one-off run: skipped
 	}
-	svc := types.ServiceConfig{
-		Name:       "web",
-		ExtraHosts: types.HostsList{"api.example.com": {"10.0.0.1"}},
-	}
-	got := hostsFileContent(projectHostsEntries(containers, "proj", svc))
-	want := "127.0.0.1\tlocalhost\n::1\tip6-localhost ip6-loopback\n" +
-		"10.0.0.1\tapi.example.com\n10.0.0.2\tdb proj-db\n"
+	extra := types.HostsList{"api.example.com": {"10.0.0.1"}}
+	got := hostsFileContent(projectHostsEntries(containers, "proj", extra))
+	want := "127.0.0.1\tlocalhost\n::1\tlocalhost ip6-localhost ip6-loopback\n" +
+		"10.0.0.1\tapi.example.com\n10.0.0.2\tdb proj-db\n10.0.0.3\tproj-web web\n"
 	if got != want {
 		t.Fatalf("got %q\nwant %q", got, want)
 	}
@@ -58,22 +58,5 @@ func TestFormatContainerAddresses(t *testing.T) {
 	c.Status.Networks = nil
 	if got := formatContainerAddresses(c, "proj"); got != "-" {
 		t.Errorf("got %q want -", got)
-	}
-}
-
-func TestHostsStale(t *testing.T) {
-	svc := types.ServiceConfig{Name: "web"}
-	c := peer("proj", "web", "running", "10.0.0.3")
-	c.Configuration.Labels[LabelHostsHash] = "stale"
-	if hostsStale(nil, "proj", c, svc) {
-		t.Fatal("expected not stale when no running peers need hosts entries")
-	}
-	containers := []appleContainer{peer("proj", "db", "running", "10.0.0.2"), c}
-	if !hostsStale(containers, "proj", c, svc) {
-		t.Fatal("expected stale when label does not match peers")
-	}
-	c.Configuration.Labels[LabelHostsHash] = hostsHash(projectHostsEntries(containers, "proj", svc))
-	if hostsStale(containers, "proj", c, svc) {
-		t.Fatal("expected fresh when label matches peers")
 	}
 }

@@ -17,7 +17,7 @@ cmd/ → internal/compose (Load, TopologicalOrder) → internal/backend → cont
 | `internal/backend/apple.go` | `RunArgs`, `Up`, `Down`, `PS`, container JSON |
 | `internal/backend/config.go` | Config-hash labels for drift detection |
 | `internal/backend/healthcheck.go` | `healthcheck` + `depends_on` condition polling |
-| `internal/backend/hosts.go` | Peer `/etc/hosts` injection, hosts-hash drift, `RefreshPeerHosts` |
+| `internal/backend/hosts.go` | Peer `/etc/hosts`: writable mount at boot, `SyncHosts` updates in place |
 | `internal/backend/volumes.go` | Postgres/mysql virtiofs workarounds (`PrepareService`) |
 | `internal/backend/unsupported.go` | Warn on unsupported compose keys |
 | `internal/backend/version.go` | Warn if container CLI < 1.0.0 |
@@ -26,7 +26,7 @@ cmd/ → internal/compose (Load, TopologicalOrder) → internal/backend → cont
 - Container: `{project}-{service}` · Network: `{project}_default`
 - Volumes: `~/.apple-compose/volumes/{project}/{volume}/`
 - Hosts files: `~/.apple-compose/hosts/{project}/{service}/hosts`
-- Labels: `com.apple-compose.project`, `com.apple-compose.service`, `com.apple-compose.config-hash`, `com.apple-compose.hosts-hash`
+- Labels: `com.apple-compose.project`, `com.apple-compose.service`, `com.apple-compose.config-hash`, `com.apple-compose.oneoff` (run containers)
 - Always `loadProject()` in cmd/ — never `compose.Load()` directly
 - Commands not needing compose file: `resolveProjectName()` + `resolveTargets()`
 - `RunArgs` expects `PrepareService()` first for DB volume workarounds
@@ -42,8 +42,8 @@ cmd/ → internal/compose (Load, TopologicalOrder) → internal/backend → cont
 - `build:` key → warn + skip (pull-only)
 - `restart:` → unsupported key warning (no `--restart` in Apple CLI)
 - Named volumes + virtiofs → `chown` fails → `PrepareService` auto-sets `PGDATA` for postgres
-- `up` idempotent: skip running; recreate on config-hash or hosts-hash drift, or `--force-recreate`
-- DNS: inject peer IPs into `/etc/hosts`; `RefreshPeerHosts` recreates stale peers after each `up`
+- `up` idempotent: skip running; recreate on config-hash drift or `--force-recreate`
+- DNS: rw mount of `~/.apple-compose/hosts/<project>/<service>/hosts` on `/etc/hosts`; `SyncHosts` rewrites it via `container exec` after up/start/restart (IPs change on every start). Never recreate to refresh hosts
 - JSON (container 1.0.0+): `status.state`, `status.networks`, `configuration.publishedPorts`
 - Compose mapped in `RunArgs`: env (env_file is merged by compose-go; `up`/`run` pass values via a 0600 temp `--env-file`), entrypoint, user, workdir, caps, tmpfs, read_only, ulimits, init, shm_size, deploy.resources.limits, platform, dns, dns_search, dns_opt
 - Registry `--scheme`: `http` or `https` only (container CLI 1.3.0 removed `auto`; default is https)

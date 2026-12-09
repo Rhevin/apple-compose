@@ -34,7 +34,9 @@ var startCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		proj := resolveProjectName()
 		targets := resolveTargets(proj, args)
+		project, _ := loadProject()
 		fmt.Printf("Starting project %q\n", proj)
+		defer syncHosts(project)
 		for _, name := range targets {
 			fmt.Printf("  [start] %s\n", name)
 			if err := backend.Start(backend.ContainerName(proj, name)); err != nil {
@@ -58,6 +60,7 @@ var restartCmd = &cobra.Command{
 			opts := stopOptionsForService(project, targets[i])
 			_ = backend.Stop(backend.ContainerName(proj, targets[i]), opts)
 		}
+		defer syncHosts(project)
 		for _, name := range targets {
 			fmt.Printf("  [start] %s\n", name)
 			if err := backend.Start(backend.ContainerName(proj, name)); err != nil {

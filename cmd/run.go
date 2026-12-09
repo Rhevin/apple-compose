@@ -57,7 +57,7 @@ var runCmd = &cobra.Command{
 			svc.Environment = svc.Environment.OverrideBy(types.NewMappingWithEquals(runEnv).Resolve(os.LookupEnv))
 		}
 
-		runArgs, cleanup, err := backend.ServiceRunArgs(project.Name, backend.PrepareService(svc))
+		runArgs, cleanup, err := backend.ServiceRunArgs(project.Name, backend.PrepareService(svc), true)
 		if err != nil {
 			return err
 		}

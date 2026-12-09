@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 
+	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/creack/pty"
 	"github.com/rhevin/apple-compose/internal/backend"
 	"github.com/spf13/cobra"
@@ -43,13 +44,26 @@ var runCmd = &cobra.Command{
 			fmt.Fprintf(os.Stderr, "WARNING: could not create network: %v\n", err)
 		}
 
-		// Build run args from service config but override command
-		runArgs, err := backend.RunArgs(project.Name, svc)
+		// Apply overrides to the service so RunArgs places them correctly
+		// (one --entrypoint, command after image and entrypoint args).
+		svc.Ports = nil // like docker compose run without --service-ports; avoids clashing with the running service
+		if cmd.Flags().Changed("entrypoint") {
+			svc.Entrypoint = types.ShellCommand{runEntrypoint}
+		}
+		if len(args) > 1 {
+			svc.Command = args[1:]
+		}
+		if len(runEnv) > 0 {
+			svc.Environment = svc.Environment.OverrideBy(types.NewMappingWithEquals(runEnv).Resolve(os.LookupEnv))
+		}
+
+		runArgs, err := backend.ServiceRunArgs(project.Name, backend.PrepareService(svc))
 		if err != nil {
 			return err
 		}
 
-		// Rebuild as a foreground one-off: drop --detach, add --rm if requested
+		// Rebuild as a foreground one-off: RunArgs always starts with
+		// run --detach --name <name>; drop those and add the one-off flags.
 		filtered := []string{"run"}
 		if runRM {
 			filtered = append(filtered, "--rm")
@@ -60,45 +74,7 @@ var runCmd = &cobra.Command{
 		if runInteractive {
 			filtered = append(filtered, "--interactive")
 		}
-		if runEntrypoint != "" {
-			filtered = append(filtered, "--entrypoint", runEntrypoint)
-		}
-		for _, e := range runEnv {
-			filtered = append(filtered, "--env", e)
-		}
-
-		// Copy flags from RunArgs except: run, --detach, --name
-		skip := false
-		for i := 1; i < len(runArgs); i++ {
-			if runArgs[i] == "--detach" {
-				continue
-			}
-			if runArgs[i] == "--name" {
-				skip = true
-				continue
-			}
-			if skip {
-				skip = false
-				continue
-			}
-			filtered = append(filtered, runArgs[i])
-		}
-
-		// Override command if provided
-		if len(args) > 1 {
-			// strip existing image+command from filtered, then re-append image + new command
-			// image is always the last non-command arg; find it via svc.Image
-			imgIdx := -1
-			for i, a := range filtered {
-				if a == svc.Image {
-					imgIdx = i
-					break
-				}
-			}
-			if imgIdx >= 0 {
-				filtered = append(filtered[:imgIdx+1], args[1:]...)
-			}
-		}
+		filtered = append(filtered, runArgs[4:]...)
 
 		fmt.Printf("  [run] %s\n", svcName)
 		c := exec.Command("container", filtered...)

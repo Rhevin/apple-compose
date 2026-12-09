@@ -3,6 +3,7 @@ package cmd
 import (
 	"path/filepath"
 
+	"github.com/compose-spec/compose-go/v2/loader"
 	"github.com/rhevin/apple-compose/internal/backend"
 	"github.com/spf13/cobra"
 )
@@ -25,7 +26,7 @@ func resolveProjectName() string {
 		return project.Name
 	}
 	abs, _ := filepath.Abs(composeFilesOrDefault()[0])
-	return filepath.Base(filepath.Dir(abs))
+	return loader.NormalizeProjectName(filepath.Base(filepath.Dir(abs)))
 }
 
 // resolveTargets returns service names to act on without requiring a compose file.

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/compose-spec/compose-go/v2/loader"
 	"github.com/compose-spec/compose-go/v2/types"
 )
 
@@ -321,31 +322,32 @@ func Up(project string, svc types.ServiceConfig, opts UpOptions) error {
 	svc = PrepareService(svc)
 	name := ContainerName(project, svc.Name)
 
-	c, err := findContainer(name)
-	if err == nil {
-		if opts.ForceRecreate || configChanged(project, c, svc) {
-			reason := "config changed"
-			if opts.ForceRecreate {
-				reason = "force-recreate"
-			}
-			fmt.Printf("  [~] %s (recreating: %s)\n", svc.Name, reason)
-			return recreateContainer(project, svc)
-		}
-		if hostsStale(project, c, svc) {
-			fmt.Printf("  [~] %s (recreating: /etc/hosts out of date)\n", svc.Name)
-			return recreateContainer(project, svc)
-		}
-		switch c.Status.State {
-		case "running":
-			fmt.Printf("  [=] %s (already running)\n", svc.Name)
-			return nil
-		default:
-			fmt.Printf("  [>] %s (restarting stopped container)\n", svc.Name)
-			return Start(name)
-		}
+	containers, err := listContainers()
+	if err != nil {
+		return err
 	}
-
-	return createContainer(project, svc)
+	c, ok := findIn(containers, name)
+	if !ok {
+		return createContainer(project, svc)
+	}
+	if opts.ForceRecreate || configChanged(project, c, svc) {
+		reason := "config changed"
+		if opts.ForceRecreate {
+			reason = "force-recreate"
+		}
+		fmt.Printf("  [~] %s (recreating: %s)\n", svc.Name, reason)
+		return recreateContainer(project, svc)
+	}
+	if hostsStale(containers, project, c, svc) {
+		fmt.Printf("  [~] %s (recreating: /etc/hosts out of date)\n", svc.Name)
+		return recreateContainer(project, svc)
+	}
+	if c.Status.State == "running" {
+		fmt.Printf("  [=] %s (already running)\n", svc.Name)
+		return nil
+	}
+	fmt.Printf("  [>] %s (restarting stopped container)\n", svc.Name)
+	return Start(name)
 }
 
 func recreateContainer(project string, svc types.ServiceConfig) error {
@@ -356,29 +358,27 @@ func recreateContainer(project string, svc types.ServiceConfig) error {
 	return createContainer(project, svc)
 }
 
-func createContainer(project string, svc types.ServiceConfig) error {
-	hostsPath, err := writeProjectHostsFile(project, svc)
-	if err != nil {
-		return fmt.Errorf("preparing hosts file: %w", err)
-	}
-
+// ServiceRunArgs is RunArgs plus peer /etc/hosts discovery, for up and one-off run.
+// Call PrepareService first.
+func ServiceRunArgs(project string, svc types.ServiceConfig) ([]string, error) {
 	args, err := RunArgs(project, svc)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if hostsHash, err := hostsPeerHash(project, svc); err != nil {
-		return err
-	} else if hostsHash != "" {
-		args = injectBeforeImage(args, "--label", fmt.Sprintf("%s=%s", LabelHostsHash, hostsHash))
+	extra, err := peerHostsArgs(project, svc)
+	if err != nil {
+		return nil, err
 	}
-	if hostsPath != "" {
-		args = injectHostsMount(args, hostsPath)
+	return injectBeforeImage(args, extra...), nil
+}
+
+func createContainer(project string, svc types.ServiceConfig) error {
+	args, err := ServiceRunArgs(project, svc)
+	if err != nil {
+		return err
 	}
 	fmt.Printf("  [+] %s\n", svc.Name)
-	cmd := exec.Command(bin, args...)
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	return cmd.Run()
+	return run(bin, args...)
 }
 
 // RemoveOrphans deletes containers belonging to the project whose service is
@@ -402,6 +402,10 @@ func RemoveOrphans(project string, services map[string]types.ServiceConfig) erro
 
 // RemoveNamedVolumes deletes on-disk data for named volumes in a project.
 func RemoveNamedVolumes(project string) error {
+	// An empty or path-like name would point RemoveAll at the volumes root or outside it.
+	if project == "" || project != loader.NormalizeProjectName(project) {
+		return fmt.Errorf("refusing to remove volumes for invalid project name %q", project)
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
@@ -509,12 +513,19 @@ func findContainer(name string) (appleContainer, error) {
 	if err != nil {
 		return appleContainer{}, err
 	}
-	for _, c := range containers {
-		if c.Configuration.ID == name {
-			return c, nil
-		}
+	if c, ok := findIn(containers, name); ok {
+		return c, nil
 	}
 	return appleContainer{}, fmt.Errorf("container %q not found", name)
+}
+
+func findIn(containers []appleContainer, name string) (appleContainer, bool) {
+	for _, c := range containers {
+		if c.Configuration.ID == name {
+			return c, true
+		}
+	}
+	return appleContainer{}, false
 }
 
 func containerStatus(name string) (containerStatusField, error) {

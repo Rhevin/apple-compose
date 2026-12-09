@@ -46,33 +46,29 @@ type hostsEntry struct {
 	names []string
 }
 
-// writeProjectHostsFile builds an /etc/hosts bind-mount for peer service discovery.
-// The file is persisted under ~/.apple-compose/hosts so `container start` still
+// writeHostsFile persists an /etc/hosts bind-mount for peer service discovery.
+// The file lives under ~/.apple-compose/hosts so `container start` still
 // finds the mount source after stop (container CLI 1.3.0+ rejects missing paths).
-func writeProjectHostsFile(project string, svc types.ServiceConfig) (string, error) {
-	entries, err := projectHostsEntries(project, svc)
-	if err != nil {
-		return "", err
-	}
-	if len(entries) == 0 {
-		return "", nil
-	}
-
-	dir := namedHostsDir(project, svc.Name)
+func writeHostsFile(project, service string, entries []hostsEntry) (string, error) {
+	dir := namedHostsDir(project, service)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
 	path := filepath.Join(dir, "hosts")
+	if err := os.WriteFile(path, []byte(hostsFileContent(entries)), 0o644); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
+func hostsFileContent(entries []hostsEntry) string {
 	var b strings.Builder
 	fmt.Fprintln(&b, "127.0.0.1\tlocalhost")
 	fmt.Fprintln(&b, "::1\tip6-localhost ip6-loopback")
 	for _, e := range entries {
 		fmt.Fprintf(&b, "%s\t%s\n", e.ip, strings.Join(e.names, " "))
 	}
-	if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
-		return "", err
-	}
-	return path, nil
+	return b.String()
 }
 
 func namedHostsDir(project, service string) string {
@@ -80,12 +76,8 @@ func namedHostsDir(project, service string) string {
 	return filepath.Join(home, ".apple-compose", "hosts", project, service)
 }
 
-func projectHostsEntries(project string, svc types.ServiceConfig) ([]hostsEntry, error) {
-	containers, err := listContainers()
-	if err != nil {
-		return nil, err
-	}
-
+// projectHostsEntries lists running peers of svc plus its extra_hosts, sorted by IP.
+func projectHostsEntries(containers []appleContainer, project string, svc types.ServiceConfig) []hostsEntry {
 	byIP := map[string][]string{}
 	add := func(ip, name string) {
 		if ip == "" || name == "" {
@@ -95,10 +87,7 @@ func projectHostsEntries(project string, svc types.ServiceConfig) ([]hostsEntry,
 	}
 
 	for _, c := range containers {
-		if c.Configuration.Labels[LabelProject] != project {
-			continue
-		}
-		if c.Status.State != "running" {
+		if c.Configuration.Labels[LabelProject] != project || c.Status.State != "running" {
 			continue
 		}
 		peerSvc := c.Configuration.Labels[LabelService]
@@ -116,10 +105,6 @@ func projectHostsEntries(project string, svc types.ServiceConfig) ([]hostsEntry,
 		}
 	}
 
-	if len(byIP) == 0 {
-		return nil, nil
-	}
-
 	ips := make([]string, 0, len(byIP))
 	for ip := range byIP {
 		ips = append(ips, ip)
@@ -128,10 +113,9 @@ func projectHostsEntries(project string, svc types.ServiceConfig) ([]hostsEntry,
 
 	entries := make([]hostsEntry, 0, len(ips))
 	for _, ip := range ips {
-		names := uniqueSorted(byIP[ip])
-		entries = append(entries, hostsEntry{ip: ip, names: names})
+		entries = append(entries, hostsEntry{ip: ip, names: uniqueSorted(byIP[ip])})
 	}
-	return entries, nil
+	return entries
 }
 
 func uniqueSorted(in []string) []string {
@@ -151,30 +135,42 @@ func uniqueSorted(in []string) []string {
 	return out
 }
 
-// hostsPeerHash fingerprints the peer /etc/hosts entries a service should have.
-func hostsPeerHash(project string, svc types.ServiceConfig) (string, error) {
-	entries, err := projectHostsEntries(project, svc)
-	if err != nil {
-		return "", err
-	}
+// hostsHash fingerprints peer /etc/hosts entries; "" when there are none.
+func hostsHash(entries []hostsEntry) string {
 	if len(entries) == 0 {
-		return "", nil
+		return ""
 	}
 	parts := make([]string, 0, len(entries))
 	for _, e := range entries {
-		parts = append(parts, e.ip+":"+strings.Join(uniqueSorted(e.names), ","))
+		parts = append(parts, e.ip+":"+strings.Join(e.names, ","))
 	}
-	sort.Strings(parts)
 	sum := sha256.Sum256([]byte(strings.Join(parts, "\n")))
-	return hex.EncodeToString(sum[:8]), nil
+	return hex.EncodeToString(sum[:8])
 }
 
-func hostsStale(project string, c appleContainer, svc types.ServiceConfig) bool {
-	want, err := hostsPeerHash(project, svc)
-	if err != nil || want == "" {
-		return false
+func hostsStale(containers []appleContainer, project string, c appleContainer, svc types.ServiceConfig) bool {
+	want := hostsHash(projectHostsEntries(containers, project, svc))
+	return want != "" && c.Configuration.Labels[LabelHostsHash] != want
+}
+
+// peerHostsArgs returns the hosts-hash label and /etc/hosts mount flags for svc.
+func peerHostsArgs(project string, svc types.ServiceConfig) ([]string, error) {
+	containers, err := listContainers()
+	if err != nil {
+		return nil, err
 	}
-	return c.Configuration.Labels[LabelHostsHash] != want
+	entries := projectHostsEntries(containers, project, svc)
+	if len(entries) == 0 {
+		return nil, nil
+	}
+	path, err := writeHostsFile(project, svc.Name, entries)
+	if err != nil {
+		return nil, fmt.Errorf("preparing hosts file: %w", err)
+	}
+	return []string{
+		"--label", fmt.Sprintf("%s=%s", LabelHostsHash, hostsHash(entries)),
+		"--volume", path + ":/etc/hosts:ro",
+	}, nil
 }
 
 // RefreshPeerHosts recreates running peers whose /etc/hosts is missing the newly started service.
@@ -183,11 +179,9 @@ func RefreshPeerHosts(project, startedService string, services map[string]types.
 	if err != nil {
 		return err
 	}
+	current := containers
 	for _, c := range containers {
-		if c.Configuration.Labels[LabelProject] != project {
-			continue
-		}
-		if c.Status.State != "running" {
+		if c.Configuration.Labels[LabelProject] != project || c.Status.State != "running" {
 			continue
 		}
 		peerName := c.Configuration.Labels[LabelService]
@@ -199,30 +193,29 @@ func RefreshPeerHosts(project, startedService string, services map[string]types.
 			continue
 		}
 		svc = PrepareService(svc)
-		if !hostsStale(project, c, svc) {
+		if !hostsStale(current, project, c, svc) {
 			continue
 		}
 		fmt.Printf("  [~] %s (refreshing /etc/hosts for %s)\n", peerName, startedService)
 		if err := recreateContainer(project, svc); err != nil {
 			return fmt.Errorf("refreshing hosts for %q: %w", peerName, err)
 		}
+		// A recreated peer may get a new IP; later peers must see it.
+		if current, err = listContainers(); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
-func injectHostsMount(args []string, hostsPath string) []string {
-	return injectBeforeImage(args, "--volume", hostsPath+":/etc/hosts:ro")
-}
-
-// injectBeforeImage inserts a flag/value pair immediately before the image token
-// so Apple's CLI does not treat it as the container command.
-func injectBeforeImage(args []string, flag, value string) []string {
-	insert := []string{flag, value}
+// injectBeforeImage inserts flags immediately before the image token
+// so Apple's CLI does not treat them as the container command.
+func injectBeforeImage(args []string, insert ...string) []string {
 	i := indexOfImageArg(args)
 	if i < 0 {
 		return append(append([]string{}, args...), insert...)
 	}
-	out := make([]string, 0, len(args)+2)
+	out := make([]string, 0, len(args)+len(insert))
 	out = append(out, args[:i]...)
 	out = append(out, insert...)
 	out = append(out, args[i:]...)

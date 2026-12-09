@@ -24,7 +24,7 @@ cmd/ → internal/compose (Load, TopologicalOrder) → internal/backend → cont
 - `internal/backend/version.go` — warn if container CLI < 1.0.0 or legacy JSON
 
 ## Naming
-- Container: `{project}-{service}` e.g. `testdata-web`
+- Container: `{project}-{service}` e.g. `apple-compose-web` (project: `-p` > `COMPOSE_PROJECT_NAME` > `name:` > folder name)
 - Network: `{project}_default`
 - Volumes: `~/.apple-compose/volumes/{project}/{volume}/`
 - Hosts files: `~/.apple-compose/hosts/{project}/{service}/hosts` (persist so `start` after `stop` keeps the virtiofs source)
@@ -61,7 +61,7 @@ Not implemented (stub commands): pause, unpause, events, wait, watch, scale, com
 `testdata/docker-compose.yml` — nginx + postgres + redis
 ```sh
 ./apple-compose -f testdata/docker-compose.yml up
-./apple-compose -p testdata ps
+./apple-compose -p apple-compose ps
 make test-integration   # needs: container system start
 ```
 

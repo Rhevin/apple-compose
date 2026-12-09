@@ -113,10 +113,26 @@ func TestLoad_ProjectName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// compose-go uses the name: field from the file; falls back to directory name.
-	// Both are acceptable — just ensure a non-empty name is set.
-	if project.Name == "" {
-		t.Error("expected non-empty project name")
+	if project.Name != "testproject" {
+		t.Errorf("expected name: field 'testproject', got %q", project.Name)
+	}
+}
+
+func TestLoad_ProjectName_NormalizesDirectory(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "My App")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "docker-compose.yml")
+	if err := os.WriteFile(path, []byte("services:\n  web:\n    image: nginx\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	project, err := Load([]string{path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if project.Name != "myapp" {
+		t.Errorf("expected normalized directory name 'myapp', got %q", project.Name)
 	}
 }
 

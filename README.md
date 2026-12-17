@@ -1,9 +1,9 @@
 # apple-compose
 
 [![CI](https://github.com/Rhevin/apple-compose/actions/workflows/ci.yml/badge.svg)](https://github.com/Rhevin/apple-compose/actions/workflows/ci.yml)
+[![Lint](https://github.com/Rhevin/apple-compose/actions/workflows/lint.yml/badge.svg)](https://github.com/Rhevin/apple-compose/actions/workflows/lint.yml)
 [![Release](https://img.shields.io/github/v/release/Rhevin/apple-compose)](https://github.com/Rhevin/apple-compose/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Go Report Card](https://goreportcard.com/badge/github.com/Rhevin/apple-compose)](https://goreportcard.com/report/github.com/Rhevin/apple-compose)
 [![Platform](https://img.shields.io/badge/platform-macOS%20arm64-lightgrey)](https://github.com/Rhevin/apple-compose#requirements)
 
 Docker Compose-compatible CLI for [Apple Containers](https://github.com/apple/container). Same model as `docker compose` — a CLI that orchestrates a container runtime, not a daemon itself. Uses Apple's runtime instead of Docker Desktop / `dockerd`.

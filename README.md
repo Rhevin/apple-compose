@@ -11,7 +11,7 @@ Docker Compose-compatible CLI for [Apple Containers](https://github.com/apple/co
 ## Requirements
 
 - macOS 26+ (Tahoe), Apple Silicon (arm64)
-- [Apple container CLI](https://github.com/apple/container) 1.0.0+ (tested with 1.7.1), running (`container system start`)
+- [Apple container CLI](https://github.com/apple/container) 1.0.0+ (tested with 1.8.0), running (`container system start`)
 
 ## Install
 
